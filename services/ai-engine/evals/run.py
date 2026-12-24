@@ -1,6 +1,7 @@
 """Score ask() on evals/questions.json. Run from services/ai-engine:
 
 python evals/run.py            the full answers, about 3 minutes
+python evals/run.py --retry    only the questions that ended in an error last time, keeping the other results
 python evals/run.py --search   only the search, a few seconds and no answer model
 """
 import json
@@ -61,10 +62,15 @@ def main():
     if sys.argv[1:] == ["--search"]:
         return score_search(questions)
     questions = [q for q in questions if q["type"] != "other_wording"]  # these only test the search
+    last = {}
+    if sys.argv[1:] == ["--retry"]:
+        last = {r["id"]: r for r in json.loads((HERE / "last_run.json").read_text(encoding="utf-8")) if "error" not in r}
     rows = []
-    for i, q in enumerate(questions):
-        if i:
-            time.sleep(PAUSE)
+    for q in questions:
+        if q["id"] in last:
+            rows.append(last[q["id"]])
+            continue
+        time.sleep(PAUSE)
         row = score(q)
         rows.append(row)
         checks = {k: row[k] for k in ("retrieved_hit", "cited_hit", "fact_found", "refused", "error") if k in row}
