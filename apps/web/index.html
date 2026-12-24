@@ -33,7 +33,7 @@
 </form>
 
 <div id="answer" role="status"></div>
-<p id="sources" class="muted" hidden></p>
+<div id="sources" hidden></div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -63,8 +63,13 @@ $("form").addEventListener("submit", async event => {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong. Try again.");
     render(data.answer);
-    $("sources").textContent = "Pages searched: " + data.sources.map(s => `${s.file} p. ${s.page}`).join(", ");
-    $("sources").hidden = false;
+    $("sources").replaceChildren(...data.citations.map(c => {
+      const source = document.createElement("p");
+      source.className = "muted";
+      source.textContent = `[${c.number}] ${c.file}, PDF page ${c.page}: “${c.quote}”`;
+      return source;
+    }));
+    $("sources").hidden = data.citations.length === 0;
   } catch (error) {
     $("answer").className = "error";
     $("answer").textContent = error instanceof TypeError ? "Cannot reach the server. Is it still running?" : error.message;
