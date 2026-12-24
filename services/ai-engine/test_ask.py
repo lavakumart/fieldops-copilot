@@ -38,6 +38,15 @@ class VerifyTest(unittest.TestCase):
             with self.subTest(bad):
                 self.assertEqual(run("Do it [1].", bad), ("Do it.", []))
 
+    def test_quote_with_skipped_words(self):
+        text = "Stop the pump first. Close both valves. Never open the drain while it is hot."
+        for quote in ("Stop the pump first... Never open the drain", "Stop the pump first \u2026 Close both valves", "Close both valves..."):
+            self.assertTrue(ask.quoted(quote, text), quote)
+        for quote in ("Never open the drain... Stop the pump first",  # wrong order
+                      "Stop the pump first... open every valve now",   # one piece invented
+                      "Stop the pump first... hot", "..."):             # a piece too short to mean anything
+            self.assertFalse(ask.quoted(quote, text), quote)
+
     def test_renumbers_markers(self):
         answer, kept = run("A [1], B [2], C [1, 2].", cite("made up quote here"), cite("Check the bearings.", 6, number=2))
         self.assertEqual(answer, "A, B [1], C [1].")

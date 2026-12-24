@@ -50,13 +50,33 @@ class Reply(BaseModel):
     citations: list[Citation]
 
 
+# Vector search finds other wordings; keyword search finds exact terms such as table entries.
+# Each list gives a chunk 1 / (60 + rank) points. Keywords count for half: at full weight they
+# push out good matches when the question does not use the manual's words (see evals/run.py --search).
+SEARCH = """
+WITH by_vector AS (
+    SELECT id, row_number() OVER (ORDER BY embedding <=> %(vector)s) AS rank
+    FROM chunks ORDER BY rank LIMIT 20
+), hits AS (
+    SELECT c.id, count(*) OVER (PARTITION BY w.lexeme) AS chunks_with_word
+    FROM chunks c, unnest(c.words) w
+    WHERE w.lexeme = ANY (tsvector_to_array(search_words(%(question)s)))
+), by_keyword AS (  -- a word counts for more when fewer chunks contain it
+    SELECT id, row_number() OVER (
+        ORDER BY sum(ln(1 + (SELECT count(*) FROM chunks)::float / chunks_with_word)) DESC, id) AS rank
+    FROM hits GROUP BY id ORDER BY rank LIMIT 20
+)
+SELECT c.file_name, c.page, c.content
+FROM by_vector v FULL JOIN by_keyword k USING (id) JOIN chunks c USING (id)
+ORDER BY coalesce(1.0 / (60 + v.rank), 0) + coalesce(0.5 / (60 + k.rank), 0) DESC, id
+LIMIT %(limit)s"""
+
+
 def search(question: str, limit: int = 10):
     vector = Vector(embed([question])[0])
     with psycopg.connect(DATABASE_URL) as conn:
         register_vector(conn)
-        return conn.execute(
-            "SELECT file_name, page, content FROM chunks "
-            "ORDER BY embedding <=> %s LIMIT %s", (vector, limit)).fetchall()
+        return conn.execute(SEARCH, {"vector": vector, "question": question, "limit": limit}).fetchall()
 
 
 def normalize(text: str) -> str:
@@ -64,14 +84,24 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().lower()
 
 
+def quoted(quote: str, text: str) -> bool:
+    """True if the quote is in the text word for word. Models sometimes skip words with "...":
+    then every piece must be there, in the same order, and long enough to mean something."""
+    text, end = normalize(text), 0
+    for piece in re.split(r"\.{3,}|…", normalize(quote).strip(" .,;:\"'")):
+        piece = piece.strip(" .,;:\"'")
+        start = text.find(piece, end)
+        if len(piece) < MIN_QUOTE or start < 0:
+            return False
+        end = start + len(piece)
+    return True
+
+
 def verify(reply: Reply, rows) -> tuple[str, list[Citation]]:
     """Keep citations whose quote is in a retrieved chunk of that page, and renumber the markers."""
     kept, new_number = [], {}
     for c in reply.citations:
-        quote = normalize(c.quote).strip(" .,;:\"'")
-        if len(quote) >= MIN_QUOTE and any(
-                c.file == name and c.page == page and quote in normalize(text)
-                for name, page, text in rows):
+        if any(c.file == name and c.page == page and quoted(c.quote, text) for name, page, text in rows):
             new_number[c.number] = len(kept) + 1
             kept.append(c.model_copy(update={"number": len(kept) + 1}))
         else:
@@ -179,8 +209,8 @@ def ask_stream(question: str):
                 data["retrieved"] = [{"file": f, "page": p}
                                      for f, p in dict.fromkeys((name, page) for name, page, _ in rows)]
             yield event, data
-    except psycopg.errors.UndefinedTable:
-        raise AskError("The database tables are missing. In apps/api, run: npm run db:migrate")
+    except (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn, psycopg.errors.UndefinedFunction):
+        raise AskError("The database tables are not up to date. In apps/api, run: npm run db:migrate")
     except psycopg.OperationalError:
         raise AskError("Cannot reach the database. Is the Docker container running?")
     except RateLimitError:

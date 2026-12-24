@@ -56,3 +56,12 @@ test('the database refuses an approved work order without an approver', async ()
 test('seed refuses a database on another computer', async () => {
   await expect(seed('postgresql://user@db.example.com/fieldops')).rejects.toThrow('local database only');
 });
+
+test('a typed part number matches the printed one, and new chunks get their words', async () => {
+  await query(url, `INSERT INTO chunks (document_id, file_name, page, content)
+    SELECT id, file_name, 9, 'Slide seal head (3–402–0) over sleeve' FROM documents WHERE file_name = 'a.pdf'`);
+  const find = `SELECT page FROM chunks, unnest(words) w
+    WHERE w.lexeme = ANY (tsvector_to_array(search_words($1)))`;
+  expect(await query(url, find, ['3-402-0'])).toEqual([{ page: 9 }]);
+  expect(await query(url, find, ['3-402-9'])).toEqual([]);
+});

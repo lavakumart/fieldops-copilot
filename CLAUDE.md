@@ -6,7 +6,7 @@ Cited answers from equipment manuals, plus work orders that a supervisor approve
 - Current phase: 3 (see the roadmap).
 - Layout: `services/ai-engine` (Python, FastAPI), `apps/api` (NestJS: login, roles, chat relay, SQL migrations), `apps/web` (Next.js: login and chat), `services/mcp-server` (empty), `infra/compose` (Postgres + pgvector, host port 5433).
 - Python: `services/ai-engine/.venv/Scripts/python.exe`. Run: `-m uvicorn server:app --port 8000` from `services/ai-engine`.
-- Checks, from `services/ai-engine`: `-m unittest` (offline), `evals/run.py` (about a minute, uses Gemini). Run both after changing search, prompts or models.
+- Checks, from `services/ai-engine`: `-m unittest` (offline), `evals/run.py` (1-2 minutes, uses Gemini), `evals/run.py --search` (search ranking only, seconds). Run both after changing search, prompts or models.
 - API, from `apps/api`: `npm run start:dev` (port 3000), `npm test` (needs the database container; uses its own test databases), `npm run typecheck`.
 - Web, from `apps/web`: `npm run dev` (port 3001), `npm test`, `npm run typecheck`. It passes `/api/*` to NestJS. Colours and sizes come from Figma file `qIlMPt6nYoblRzlR8Koi9s`.
 - Chat stream (SSE): `POST /chat` in NestJS relays `/api/ask/stream`. The events are described in `ask_stream()` in `services/ai-engine/ask.py`.
