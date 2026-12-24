@@ -14,6 +14,10 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 5. **Phase 1b.** `ask()` returns JSON with citations whose quotes are checked against the retrieved text. Added `test_ask.py` and an 11-question eval set.
    - Final run: page cited 9/9, expected fact 9/9, refusals 2/2, average 1.9 s.
    - Earlier runs had errors from Gemini overloads and one vibration answer with no verifiable citation. After the fixes, vibration passed 8 of 8 repeats.
+6. **Phase 2, part 1.** Added the NestJS app in `apps/api` with `POST /auth/login`, a role guard, SQL migrations and seed data.
+   - The 142 chunks were linked to `documents`; a checksum of their ids, text and embeddings was the same before and after.
+   - 10 API tests and 3 Python tests pass. Evals: page cited 9/9, expected fact 9/9, refusals 2/2, average 3.3 s.
+   - `ingest.py` now needs the migrations. It was tested on a scratch database with fake embeddings, so the manual was not re-embedded.
 
 ## Decisions
 
@@ -26,6 +30,9 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 | 24 Dec 2026 | Flash-Lite first, then 3.5 Flash-Lite, then Flash | Flash was often overloaded (503) during testing |
 | 24 Dec 2026 | Do not use `gemini-3.1-flash-lite` | It added safety warnings that were not in the excerpt |
 | 24 Dec 2026 | Send 10 passages to the model (the guide says 5) | The best vibration passage ranks 9th; phase 3 reranking should allow fewer |
+| 24 Dec 2026 | Every NestJS route needs a token unless marked `@Public()` | A forgotten guard then refuses access instead of granting it |
+| 24 Dec 2026 | Plain SQL migrations with a small runner, no ORM | The Python service shares the tables, so the SQL is the common reference |
+| 24 Dec 2026 | `chunks` keeps `file_name` next to `document_id` | Search and citations use it; no change to `ask.py` queries |
 
 ## Known issues
 
@@ -35,7 +42,10 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 - Some answers lack an inline `[1]` marker, although the source is still listed.
 - The flame-test answer refuses a flame on crude oil, but some versions quote the permitted case first. Read safety answers yourself.
 - Page numbers are PDF pages. The manual's printed numbers are 2 lower (PDF page 29 is printed as 27).
-- There is no login. Keep the app on localhost.
+- The NestJS API has a login, but the page and FastAPI on port 8000 do not use it yet. Keep the app on localhost.
+- Login has no limit on repeated attempts. Add one before the app leaves localhost.
+- A token lasts one hour and carries the role, so a role change takes effect at the next login.
+- The database checks that an approved work order names an approver, not that the approver is a supervisor. Decide this in phase 4.
 
 ## Open questions
 

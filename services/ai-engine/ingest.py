@@ -27,7 +27,17 @@ def embed_batch(texts, attempts=4):
             print("Gemini rate limit reached, waiting 60 seconds...", flush=True)
             time.sleep(60)
 
+def check_schema():
+    """Stop before using any Gemini quota if the migrations have not been run."""
+    with psycopg.connect(DATABASE_URL) as conn:
+        linked = conn.execute(
+            "SELECT 1 FROM information_schema.columns "
+            "WHERE table_name = 'chunks' AND column_name = 'document_id'").fetchone()
+    if not linked:
+        sys.exit("The database tables are not ready. In apps/api, run: npm run db:migrate")
+
 def main(path: Path):
+    check_schema()
     rows = []
     for page_no, page in enumerate(PdfReader(path).pages, start=1):
         text = (page.extract_text() or "").replace("\x00", "").strip()
@@ -43,16 +53,17 @@ def main(path: Path):
 
     with psycopg.connect(DATABASE_URL) as conn:
         register_vector(conn)
-        conn.execute("""CREATE TABLE IF NOT EXISTS chunks (
-            id bigserial PRIMARY KEY, file_name text, page int,
-            content text, embedding vector(1536))""")
-        conn.execute("DELETE FROM chunks WHERE file_name = %s", (path.name,))
+        document_id = conn.execute(
+            "INSERT INTO documents (file_name, status) VALUES (%s, 'ready') "
+            "ON CONFLICT (file_name) DO UPDATE SET status = 'ready' RETURNING id",
+            (path.name,)).fetchone()[0]
+        conn.execute("DELETE FROM chunks WHERE document_id = %s", (document_id,))
 
         for (page_no, text), vector in zip(rows, vectors):
             conn.execute(
-                "INSERT INTO chunks (file_name, page, content, embedding) "
-                "VALUES (%s, %s, %s, %s)",
-                (path.name, page_no, text, Vector(vector)))
+                "INSERT INTO chunks (document_id, file_name, page, content, embedding) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                (document_id, path.name, page_no, text, Vector(vector)))
     print(f"Stored {len(rows)} chunks from {path.name}")
 
 if __name__ == "__main__":

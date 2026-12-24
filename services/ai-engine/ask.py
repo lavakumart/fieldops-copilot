@@ -130,7 +130,7 @@ def ask(question: str) -> dict:
                                for f, p in dict.fromkeys((name, page) for name, page, _ in rows)]
         return result
     except psycopg.errors.UndefinedTable:
-        raise AskError("No manuals ingested yet. Run: python ingest.py ../../data/pump-manual.pdf")
+        raise AskError("The database tables are missing. In apps/api, run: npm run db:migrate")
     except psycopg.OperationalError:
         raise AskError("Cannot reach the database. Is the Docker container running?")
     except RateLimitError:
