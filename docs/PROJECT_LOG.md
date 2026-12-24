@@ -25,6 +25,10 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 8. **Phase 2, part 3.** Added the Next.js app in `apps/web` with the login and Copilot chat screens, built from the live Figma file. Removed the plain page and the open `/api/ask` route.
    - Tested in the browser at 1280, 768 and 375 px: wrong password, both roles, streamed answer, switching sources, question not covered, API stopped, Gemini overloaded, rejected token.
    - Found and fixed: Next.js compressed the stream and held it until the end. NestJS now sends `no-transform`.
+9. **Phase 3a and 3b: evals and hybrid search.** 30 eval questions, plus 12 in other words that only test the search. Keyword search (migration `004`) is combined with vector search. No re-embedding.
+   - Vector to hybrid, same citation check: page retrieved 23/26 to 25/26, page cited 22/26 to 25/26, expected fact 23/26 to 25/26, refusals 4/4 both.
+   - Found on the way: a quote that skipped words with "..." was rejected, so a right answer was lost. It is now accepted if every piece is in the passage word for word and in order.
+   - 17 API tests and 10 Python tests pass.
 
 ## Decisions
 
@@ -45,9 +49,12 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 | 24 Dec 2026 | The browser calls `/api/*` on the web app, which passes it to NestJS | One address, so no CORS setup |
 | 24 Dec 2026 | The token is kept in `sessionStorage` | Works with the existing Bearer login; ends when the tab closes. Consider an httpOnly cookie before leaving localhost |
 | 24 Dec 2026 | The product name is "FieldOps Copilot" | The live Figma file uses it; only the older Word document says "Maintenance Copilot" |
+| 24 Dec 2026 | Keyword search counts for half in the combined ranking | Full weight scored higher on the manual's own wording but lost pages when the question used other words |
 
 ## Known issues
 
+- "Can I run the pump with the coupling guard off?" gets "the manual does not state" although p. 27 says never to. Neither search brings that passage into the top 10. Fix in the next search step (3c or 3d).
+- Hybrid search ranks questions in other words a little lower (mean reciprocal rank 0.77 to 0.65). The right page is still in the 10 passages sent, 12/12. Reranking should recover this; do not send fewer passages before that.
 - One test answer listed "test flanges for leakage with flame or match" (manual p. 48) as a safety warning. The manual limits it to non-explosive liquids and areas. Use this as an eval case.
 - The manual has no dedicated vibration entry, so answers to that question are inferred from related faults.
 - The citation check proves a quote is in the manual, not that the answer interprets it correctly.

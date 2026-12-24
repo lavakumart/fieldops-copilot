@@ -35,16 +35,17 @@ def score(q: dict) -> dict:
 
 def score_search(questions: list):
     """Rank of the first chunk from an expected page. Steadier than answers, which vary between runs."""
-    ranks = []
+    ranks = {"Manual's wording": [], "Other wording": []}
     for q in questions:
         if "pages" in q:
             pages = [page for _, page, _ in search(q["question"])]
-            ranks.append(next((i for i, page in enumerate(pages, 1) if page in q["pages"]), None))
-            print(f'{q["id"]:<24} rank {ranks[-1] or "not found"}')
-    print()
-    for top in (1, 3, 5, 10):
-        print(f"In the top {top:<3}         {sum(r is not None and r <= top for r in ranks)}/{len(ranks)}")
-    print(f"Mean reciprocal rank   {sum(1 / r for r in ranks if r) / len(ranks):.3f}")
+            rank = next((i for i, page in enumerate(pages, 1) if page in q["pages"]), None)
+            ranks["Other wording" if q["type"] == "other_wording" else "Manual's wording"].append(rank)
+            print(f'{q["id"]:<24} rank {rank or "not found"}')
+    print(f"\n{'Right page in the':<18} top 1  top 3  top 5  top 10  mean reciprocal rank")
+    for name, found in ranks.items():
+        tops = "".join(f"{sum(r is not None and r <= top for r in found):>4}/{len(found)}" for top in (1, 3, 5, 10))
+        print(f"{name:<18}{tops}   {sum(1 / r for r in found if r) / len(found):.3f}")
 
 
 def rate(rows: list, key: str) -> str:
@@ -57,6 +58,7 @@ def main():
     questions = json.loads((HERE / "questions.json").read_text(encoding="utf-8"))
     if sys.argv[1:] == ["--search"]:
         return score_search(questions)
+    questions = [q for q in questions if q["type"] != "other_wording"]  # these only test the search
     rows = []
     for i, q in enumerate(questions):
         if i:
