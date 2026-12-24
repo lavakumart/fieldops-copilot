@@ -1,0 +1,117 @@
+# Build roadmap
+
+Source: Fieldops Copilot project guide v1.0 and the Figma document. Last updated 24 December 2026.
+
+## Where we are
+
+```mermaid
+flowchart TD
+    P0["Setup: repo, database, Gemini key<br/>DONE"] --> P1A["Phase 1a: ingest one PDF, cited answer, basic page<br/>DONE"]
+    P1A --> P1B["Phase 1b: checked citations and first eval set<br/>YOU ARE HERE"]
+    P1B --> P2["Phase 2, weeks 4-6: NestJS login and roles, streaming chat, Next.js screens"]
+    P2 --> P3["Phase 3, weeks 7-10: tables, hybrid search, reranking, 30-question evals, tracing"]
+    P3 --> P4["Phase 4, weeks 11-15: agent, MCP work-order tool, approval screen"]
+    P4 --> P5["Phase 5, weeks 16-18: full Docker Compose, basic Kubernetes"]
+    P5 --> P6["Phase 6, weeks 19-23: private cloud deployment, SSO"]
+    P6 --> P7["Phase 7, weeks 24-26: diagrams, demo video, case study"]
+    classDef done fill:#d3efdf,stroke:#1d7a4a,color:#0f3d26
+    classDef now fill:#ffe3b0,stroke:#b86e00,color:#4a2c00,stroke-width:3px
+    class P0,P1A done
+    class P1B now
+```
+
+## Plan compared with the code
+
+| Guide item | Now | Gap |
+|---|---|---|
+| Ingest a PDF | Works, one manual | 5 to 10 manuals, tables, `documents` table |
+| Cited answer as JSON | Partly: JSON wraps free text | Structured citations checked against retrieved pages |
+| Eval set | Not started | 10 questions now, 30 in phase 3 |
+| NestJS API, login, roles | Not started | All |
+| Next.js screens | One plain page | Login, chat, work orders, documents |
+| Streaming | Not started | SSE from the AI service through NestJS |
+| Hybrid search, reranking | Vector search only | Keyword search, reranker |
+| Agent, MCP, approvals | Not started | All |
+| Deployment | Database container only | Containers for every service |
+
+## The right way to build it
+
+1. Finish one phase before starting the next. Each ends with something you can run and test.
+2. Build the eval set before improving search. Without scores you cannot tell whether hybrid search or reranking helped.
+3. Keep the responsibilities apart: Next.js shows screens, NestJS owns login, roles and work orders, FastAPI owns search and answers. The browser talks only to NestJS.
+4. Enforce approval in the NestJS server and the database, not in the agent's prompt.
+5. Leave Kubernetes, cloud and SSO until the full workflow works on your computer.
+
+## Prompts
+
+How to keep token use low:
+
+- Start a new session for each prompt. `CLAUDE.md` loads the project context, so you need not explain it again.
+- Paste one prompt at a time. Name files rather than attaching the Word documents again.
+- Ask for a short summary, and commit after each step.
+
+### Prompt 1: finish phase 1 (next)
+
+```text
+Phase 1b in docs/ROADMAP.md. Work on a new branch; commit CLAUDE.md, README.md and docs/ first.
+Then, in services/ai-engine only:
+1. Make ask() return structured JSON: answer, citations [{file, page, quote}], covered (true/false).
+   Drop any citation whose page was not retrieved or whose quote is not in that chunk.
+2. Add evals/questions.json with 10 questions on pump-manual.pdf: 7 answerable with expected pages,
+   2 not covered, 1 safety case (flame leak test, p. 48). Check expected pages against the chunks table.
+3. Add evals/run.py that prints page hit rate, citation validity, correct refusals and average seconds.
+Keep the web page working. No new packages. Respect Gemini rate limits.
+Done when: run.py completes and you show me the scores. Update the roadmap and log. Summary under 10 lines.
+```
+
+### Prompt 2: database tables and NestJS login
+
+```text
+Phase 2, part 1. In apps/api, create a NestJS app with POST /auth/login (JWT, hashed passwords)
+and a server-side role guard for technician and supervisor (the supervisor is also admin in version 1).
+Add SQL migrations for users, equipment, documents and work_orders, and link chunks to documents
+without re-embedding. Seed made-up users and equipment, including pump P-101; keep seed passwords for local use only.
+Done when: tests show a valid login, a wrong password, and a technician refused on a supervisor route.
+Do not build chat or screens yet. Update the roadmap and log.
+```
+
+### Prompt 3: streaming chat
+
+```text
+Phase 2, part 2. Stream answers over SSE: FastAPI sends text, then the checked citations;
+NestJS POST /chat requires a JWT and relays the stream. FastAPI must not be called by the browser.
+Handle Gemini errors and a client that disconnects.
+Done when: a curl call with a token streams a cited answer and one without a token gets 401.
+Rerun evals/run.py and report any score change. Update the roadmap and log.
+```
+
+### Prompt 4: login and chat screens
+
+```text
+Phase 2, part 3. In apps/web, replace the plain page with a Next.js TypeScript app with two screens:
+login and Copilot chat. Match the two screens in the Figma document: dark sidebar (Copilot chat,
+Work orders, Documents), chat cards, and a source panel that shows the cited passage.
+Use the existing NestJS endpoints. Show "Draft work order" disabled.
+Done when: I can sign in as a technician and get a streamed, cited answer in the browser,
+tested at desktop and tablet width. Update the roadmap and log.
+```
+
+### Prompt 5: better retrieval
+
+```text
+Phase 3. Improve search one change at a time: (a) grow the evals to 30 questions, (b) add Postgres keyword
+search combined with vectors, (c) table extraction, (d) reranking, (e) tracing.
+Run the evals after each change and keep it only if the scores improve. Start with (a) and (b), then stop
+and show a before/after table. Ask before adding a paid service or re-embedding.
+```
+
+### Prompt 6: work orders and approval
+
+```text
+Phase 4. First propose a short plan covering: work-order states and who may make each change
+(including submit, list, and revise after rejection, which the guide's API lacks), the MCP tool,
+and the LangGraph pause for approval. Wait for my OK before coding.
+The NestJS server must enforce approval, and record who decided and when.
+```
+
+Write the prompts for phases 5 to 7 when phase 4 is done; the details will depend on what was built.
