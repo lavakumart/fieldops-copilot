@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "fieldops",
+      "runtimeExecutable": "services/ai-engine/.venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "uvicorn", "server:app", "--app-dir", "services/ai-engine", "--port", "8000"],
+      "port": 8000
+    }
+  ]
+}
