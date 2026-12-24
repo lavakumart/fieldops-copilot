@@ -2,6 +2,8 @@
 
 Ask questions about equipment manuals and get answers with page citations.
 
+Plan and status: [docs/ROADMAP.md](docs/ROADMAP.md). History: [docs/PROJECT_LOG.md](docs/PROJECT_LOG.md).
+
 ## First-time setup (PowerShell, from the project root)
 
 1. Start the database: `docker compose -f infra/compose/docker-compose.yml up -d`
