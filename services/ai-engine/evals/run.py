@@ -1,4 +1,8 @@
-"""Score ask() on evals/questions.json. Run from services/ai-engine: python evals/run.py"""
+"""Score ask() on evals/questions.json. Run from services/ai-engine:
+
+python evals/run.py            the full answers, about 3 minutes
+python evals/run.py --search   only the search, a few seconds and no answer model
+"""
 import json
 import re
 import sys
@@ -7,7 +11,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from ask import AskError, ask  # noqa: E402
+from ask import AskError, ask, search  # noqa: E402
 
 PAUSE = 2  # seconds between questions, for Gemini's per-minute limits
 
@@ -29,6 +33,20 @@ def score(q: dict) -> dict:
     }
 
 
+def score_search(questions: list):
+    """Rank of the first chunk from an expected page. Steadier than answers, which vary between runs."""
+    ranks = []
+    for q in questions:
+        if "pages" in q:
+            pages = [page for _, page, _ in search(q["question"])]
+            ranks.append(next((i for i, page in enumerate(pages, 1) if page in q["pages"]), None))
+            print(f'{q["id"]:<24} rank {ranks[-1] or "not found"}')
+    print()
+    for top in (1, 3, 5, 10):
+        print(f"In the top {top:<3}         {sum(r is not None and r <= top for r in ranks)}/{len(ranks)}")
+    print(f"Mean reciprocal rank   {sum(1 / r for r in ranks if r) / len(ranks):.3f}")
+
+
 def rate(rows: list, key: str) -> str:
     values = [r[key] for r in rows if key in r]
     return f"{sum(values)}/{len(values)}"
@@ -37,6 +55,8 @@ def rate(rows: list, key: str) -> str:
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     questions = json.loads((HERE / "questions.json").read_text(encoding="utf-8"))
+    if sys.argv[1:] == ["--search"]:
+        return score_search(questions)
     rows = []
     for i, q in enumerate(questions):
         if i:
@@ -44,7 +64,7 @@ def main():
         row = score(q)
         rows.append(row)
         checks = {k: row[k] for k in ("retrieved_hit", "cited_hit", "fact_found", "refused", "error") if k in row}
-        print(f'{q["id"]:<22} {row.get("seconds", "-")}s  {checks}', flush=True)
+        print(f'{q["id"]:<24} {row.get("seconds", "-")}s  {checks}', flush=True)
 
     done = [r for r in rows if "error" not in r]
     kept = sum(len(r["citations"]) for r in done)
