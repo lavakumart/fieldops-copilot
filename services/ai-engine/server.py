@@ -42,8 +42,6 @@ def ask_question(body: Question):
     if not question:
         raise HTTPException(400, "Type a question first.")
     try:
-        text, rows = ask(question)
+        return ask(question)
     except AskError as e:
         raise HTTPException(503, str(e))
-    sources = sorted({(name, page) for name, page, _ in rows})
-    return {"answer": text, "sources": [{"file": f, "page": p} for f, p in sources]}

@@ -7,8 +7,8 @@ Source: Fieldops Copilot project guide v1.0 and the Figma document. Last updated
 ```mermaid
 flowchart TD
     P0["Setup: repo, database, Gemini key<br/>DONE"] --> P1A["Phase 1a: ingest one PDF, cited answer, basic page<br/>DONE"]
-    P1A --> P1B["Phase 1b: checked citations and first eval set<br/>YOU ARE HERE"]
-    P1B --> P2["Phase 2, weeks 4-6: NestJS login and roles, streaming chat, Next.js screens"]
+    P1A --> P1B["Phase 1b: checked citations and first eval set<br/>DONE"]
+    P1B --> P2["Phase 2, weeks 4-6: NestJS login and roles, streaming chat, Next.js screens<br/>YOU ARE HERE"]
     P2 --> P3["Phase 3, weeks 7-10: tables, hybrid search, reranking, 30-question evals, tracing"]
     P3 --> P4["Phase 4, weeks 11-15: agent, MCP work-order tool, approval screen"]
     P4 --> P5["Phase 5, weeks 16-18: full Docker Compose, basic Kubernetes"]
@@ -16,8 +16,8 @@ flowchart TD
     P6 --> P7["Phase 7, weeks 24-26: diagrams, demo video, case study"]
     classDef done fill:#d3efdf,stroke:#1d7a4a,color:#0f3d26
     classDef now fill:#ffe3b0,stroke:#b86e00,color:#4a2c00,stroke-width:3px
-    class P0,P1A done
-    class P1B now
+    class P0,P1A,P1B done
+    class P2 now
 ```
 
 ## Plan compared with the code
@@ -25,8 +25,8 @@ flowchart TD
 | Guide item | Now | Gap |
 |---|---|---|
 | Ingest a PDF | Works, one manual | 5 to 10 manuals, tables, `documents` table |
-| Cited answer as JSON | Partly: JSON wraps free text | Structured citations checked against retrieved pages |
-| Eval set | Not started | 10 questions now, 30 in phase 3 |
+| Cited answer as JSON | Works: every quote is checked against the retrieved pages | None for phase 1 |
+| Eval set | 11 questions, `evals/run.py` | 30 questions in phase 3 |
 | NestJS API, login, roles | Not started | All |
 | Next.js screens | One plain page | Login, chat, work orders, documents |
 | Streaming | Not started | SSE from the AI service through NestJS |
@@ -50,7 +50,7 @@ How to keep token use low:
 - Paste one prompt at a time. Name files rather than attaching the Word documents again.
 - Ask for a short summary, and commit after each step.
 
-### Prompt 1: finish phase 1 (next)
+### Prompt 1: finish phase 1 (done 24 December 2026)
 
 ```text
 Phase 1b in docs/ROADMAP.md. Work on a new branch; commit CLAUDE.md, README.md and docs/ first.
@@ -64,7 +64,7 @@ Keep the web page working. No new packages. Respect Gemini rate limits.
 Done when: run.py completes and you show me the scores. Update the roadmap and log. Summary under 10 lines.
 ```
 
-### Prompt 2: database tables and NestJS login
+### Prompt 2: database tables and NestJS login (next)
 
 ```text
 Phase 2, part 1. In apps/api, create a NestJS app with POST /auth/login (JWT, hashed passwords)

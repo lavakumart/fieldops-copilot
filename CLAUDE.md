@@ -3,9 +3,10 @@
 Cited answers from equipment manuals, plus work orders that a supervisor approves. Portfolio demo.
 
 - Plan, status and prompts: `docs/ROADMAP.md`. History and decisions: `docs/PROJECT_LOG.md`. Read only the section you need.
-- Current phase: 1 (see the roadmap).
+- Current phase: 2 (see the roadmap).
 - Layout: `services/ai-engine` (Python, FastAPI), `apps/api` (NestJS, empty), `apps/web` (plain page now, Next.js later), `services/mcp-server` (empty), `infra/compose` (Postgres + pgvector, host port 5433).
 - Python: `services/ai-engine/.venv/Scripts/python.exe`. Run: `-m uvicorn server:app --port 8000` from `services/ai-engine`.
+- Checks, from `services/ai-engine`: `-m unittest` (offline), `evals/run.py` (about a minute, uses Gemini). Run both after changing search, prompts or models.
 - Gemini free tier: 100 embeddings a minute. Do not re-ingest manuals unless chunking or the embedding model changed.
 
 Rules
