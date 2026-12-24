@@ -2,14 +2,17 @@
 
 Run from services/ai-engine:  python -m uvicorn server:app --port 8000
 """
+import json
+import sys
+import traceback
 from pathlib import Path
 
 import psycopg
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from ask import AskError, ask
+from ask import AskError, ask, ask_stream
 from config import DATABASE_URL
 
 PAGE = Path(__file__).resolve().parents[2] / "apps" / "web" / "index.html"
@@ -36,11 +39,51 @@ def health():
     return {"status": "ok", "chunks": count}
 
 
-@app.post("/api/ask")
-def ask_question(body: Question):
+def clean(body: Question) -> str:
     question = body.question.strip()
     if not question:
         raise HTTPException(400, "Type a question first.")
+    return question
+
+
+def sse(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+def answer_events(question: str):
+    try:
+        for event, data in ask_stream(question):
+            yield sse(event, data)
+    except AskError as e:
+        yield sse("error", {"message": str(e)})
+    except Exception:  # the 200 status is already sent, so report it in the stream
+        traceback.print_exc(file=sys.stderr)
+        yield sse("error", {"message": "Something went wrong. Try again."})
+
+
+class AnswerStream(StreamingResponse):
+    """Closes the generator, and with it the Gemini request, when the caller leaves early."""
+
+    def __init__(self, question: str):
+        self.events = answer_events(question)
+        super().__init__(self.events, media_type="text/event-stream", headers={"Cache-Control": "no-store"})
+
+    async def __call__(self, scope, receive, send):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self.events.close()
+
+
+@app.post("/api/ask/stream")
+def stream_answer(body: Question):
+    """Server-sent events for the NestJS API: see ask_stream(), plus error {"message"}."""
+    return AnswerStream(clean(body))
+
+
+@app.post("/api/ask")
+def ask_question(body: Question):
+    question = clean(body)
     try:
         return ask(question)
     except AskError as e:

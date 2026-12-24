@@ -18,6 +18,10 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
    - The 142 chunks were linked to `documents`; a checksum of their ids, text and embeddings was the same before and after.
    - 10 API tests and 3 Python tests pass. Evals: page cited 9/9, expected fact 9/9, refusals 2/2, average 3.3 s.
    - `ingest.py` now needs the migrations. It was tested on a scratch database with fake embeddings, so the manual was not re-embedded.
+7. **Phase 2, part 2.** Answers stream over SSE: FastAPI `POST /api/ask/stream`, relayed by NestJS `POST /chat`, which needs a token.
+   - Checked with curl: a cited answer streams with a token, 401 without one, 503 when the AI service is stopped.
+   - If the caller leaves, the relay and the Gemini request stop.
+   - 16 API tests and 9 Python tests pass. Evals are unchanged: page cited 9/9, expected fact 9/9, refusals 2/2, average 3.3 s.
 
 ## Decisions
 
@@ -33,6 +37,8 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 | 24 Dec 2026 | Every NestJS route needs a token unless marked `@Public()` | A forgotten guard then refuses access instead of granting it |
 | 24 Dec 2026 | Plain SQL migrations with a small runner, no ORM | The Python service shares the tables, so the SQL is the common reference |
 | 24 Dec 2026 | `chunks` keeps `file_name` next to `document_id` | Search and citations use it; no change to `ask.py` queries |
+| 24 Dec 2026 | Stream the text first, then replace it with the checked answer in the `result` event | Quotes can only be checked once the whole reply has arrived |
+| 24 Dec 2026 | `ask()` reads the same stream as the chat | The evals then test what users get |
 
 ## Known issues
 
@@ -43,6 +49,8 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 - The flame-test answer refuses a flame on crude oil, but some versions quote the permitted case first. Read safety answers yourself.
 - Page numbers are PDF pages. The manual's printed numbers are 2 lower (PDF page 29 is printed as 27).
 - The NestJS API has a login, but the page and FastAPI on port 8000 do not use it yet. Keep the app on localhost.
+- Streamed text is unchecked until the `result` event. The chat screen must mark it as provisional, clear it on `reset`, and show the `result` answer instead.
+- FastAPI has no login of its own and still serves the old page. Remove the page and `/api/ask` in part 3, so the browser talks only to NestJS.
 - Login has no limit on repeated attempts. Add one before the app leaves localhost.
 - A token lasts one hour and carries the role, so a role change takes effect at the next login.
 - The database checks that an approved work order names an approver, not that the approver is a supervisor. Decide this in phase 4.

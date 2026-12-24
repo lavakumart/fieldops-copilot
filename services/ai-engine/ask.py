@@ -1,8 +1,11 @@
 import re
 import sys
 
+import httpx2
 import psycopg
-from openai import APIConnectionError, APIStatusError, InternalServerError, NotFoundError, RateLimitError
+from jiter import from_json
+from openai import (APIError, APIStatusError, ContentFilterFinishReasonError, InternalServerError,
+                    LengthFinishReasonError, NotFoundError, RateLimitError)
 from pgvector import Vector
 from pgvector.psycopg import register_vector
 from pydantic import BaseModel, ValidationError
@@ -82,62 +85,117 @@ def verify(reply: Reply, rows) -> tuple[str, list[Citation]]:
     return re.sub(r" +([.,;:])(?=\s|$)", r"\1", answer), kept
 
 
-def generate(question: str, rows) -> dict:
+def partial_answer(text: str) -> str:
+    """The answer field of a Reply whose JSON has not fully arrived."""
+    try:
+        # The SDK's own event.parsed leaves out a string until it is complete.
+        data = from_json(text.encode(), partial_mode="trailing-strings")
+    except ValueError:
+        return ""
+    answer = data.get("answer") if isinstance(data, dict) else None
+    return answer if isinstance(answer, str) else ""
+
+
+def stream_reply(model: str, messages: list):
+    """Yield the answer text as the model writes it, then return the full Reply or None."""
+    sent = ""
+    with client.with_options(timeout=20, max_retries=0).chat.completions.stream(
+            model=model, messages=messages, response_format=Reply) as stream:
+        for event in stream:
+            if event.type == "content.delta":
+                answer = partial_answer(event.snapshot)
+                if len(answer) > len(sent):
+                    yield answer[len(sent):]
+                    sent = answer
+        choices = stream.get_final_completion().choices
+    return choices[0].message.parsed if choices else None
+
+
+def generate(question: str, rows):
+    """Yield (event, data) pairs: see ask_stream()."""
     context = "\n\n".join(f"[file: {name}, page: {page}]\n{text}" for name, page, text in rows)
     messages = [
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": f"Manual excerpts:\n{context}\n\nQuestion: {question}"},
     ]
-    dropped, replied = 0, False
+    dropped, replied, shown = 0, False, False
     for model in CHAT_MODELS:
+        if shown:
+            yield "reset", {}
+            shown = False
         try:
-            completion = client.with_options(timeout=20, max_retries=0).chat.completions.parse(
-                model=model, messages=messages, response_format=Reply)
-            reply = completion.choices[0].message.parsed if completion.choices else None
-        except (InternalServerError, RateLimitError, NotFoundError, APIConnectionError) as e:
+            reply_stream = stream_reply(model, messages)
+            while True:
+                try:
+                    text = next(reply_stream)
+                except StopIteration as end:
+                    reply = end.value
+                    break
+                shown = True
+                yield "delta", {"text": text}
+        except (APIError, httpx2.HTTPError) as e:
+            if isinstance(e, APIStatusError) and not isinstance(e, (InternalServerError, RateLimitError, NotFoundError)):
+                raise  # for example a bad API key: another model will not help
             reason = getattr(e, "status_code", None) or type(e).__name__
             print(f"{model} unavailable ({reason}), trying the next model.", file=sys.stderr)
             continue
-        except ValidationError:
+        except (ValidationError, LengthFinishReasonError, ContentFilterFinishReasonError):
             reply = None
         if reply is None:
             print(f"{model} returned an invalid reply, trying the next model.", file=sys.stderr)
             continue
         replied = True
         if not reply.covered:
-            return {"answer": reply.answer, "citations": [], "covered": False,
-                    "dropped_citations": dropped}
+            yield "result", {"answer": reply.answer, "citations": [], "covered": False,
+                             "dropped_citations": dropped}
+            return
         answer, kept = verify(reply, rows)
         dropped += len(reply.citations) - len(kept)
         if kept:
-            return {"answer": answer, "citations": [c.model_dump() for c in kept],
-                    "covered": True, "dropped_citations": dropped}
+            yield "result", {"answer": answer, "citations": [c.model_dump() for c in kept],
+                             "covered": True, "dropped_citations": dropped}
+            return
         print(f"{model} gave no verifiable citation, trying the next model.", file=sys.stderr)
-    if replied:
-        return {"answer": NOT_VERIFIED, "citations": [], "covered": False,
-                "dropped_citations": dropped}
-    raise AskError("No Gemini model is available right now. Try again in a minute.")
+    if not replied:
+        raise AskError("No Gemini model is available right now. Try again in a minute.")
+    yield "result", {"answer": NOT_VERIFIED, "citations": [], "covered": False,
+                     "dropped_citations": dropped}
 
 
-def ask(question: str) -> dict:
-    """Return answer, citations, covered, dropped_citations and retrieved, or raise AskError."""
+def ask_stream(question: str):
+    """Yield (event, data) pairs, or raise AskError.
+
+    delta:  {"text"}, the answer as it is written. Not checked yet.
+    reset:  {}, discard the text so far; another model is starting again.
+    result: always last. The checked answer, which replaces the text, with citations,
+            covered, dropped_citations and retrieved.
+    """
     try:
         rows = search(question)
         if not rows:
             raise AskError("The chunks table is empty. Run ingest.py first.")
-        result = generate(question, rows)
-        result["retrieved"] = [{"file": f, "page": p}
-                               for f, p in dict.fromkeys((name, page) for name, page, _ in rows)]
-        return result
+        for event, data in generate(question, rows):
+            if event == "result":
+                data["retrieved"] = [{"file": f, "page": p}
+                                     for f, p in dict.fromkeys((name, page) for name, page, _ in rows)]
+            yield event, data
     except psycopg.errors.UndefinedTable:
         raise AskError("The database tables are missing. In apps/api, run: npm run db:migrate")
     except psycopg.OperationalError:
         raise AskError("Cannot reach the database. Is the Docker container running?")
     except RateLimitError:
         raise AskError("Gemini's free limit was reached. Try again in a minute.")
-    except (APIStatusError, APIConnectionError) as e:
+    except APIError as e:
         print(f"Gemini request failed: {e}", file=sys.stderr)
         raise AskError("The Gemini request failed. See the terminal for details.")
+
+
+def ask(question: str) -> dict:
+    """Return the data of the result event, or raise AskError."""
+    for event, data in ask_stream(question):
+        if event == "result":
+            return data
+    raise AskError("The answer was incomplete. Try again.")
 
 
 def main():
