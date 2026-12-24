@@ -1,32 +1,24 @@
-"""Local web server: the ask API plus the page in apps/web.
+"""The answer service. Only the NestJS API calls it; it has no login of its own.
 
 Run from services/ai-engine:  python -m uvicorn server:app --port 8000
 """
 import json
 import sys
 import traceback
-from pathlib import Path
 
 import psycopg
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from ask import AskError, ask, ask_stream
+from ask import AskError, ask_stream
 from config import DATABASE_URL
-
-PAGE = Path(__file__).resolve().parents[2] / "apps" / "web" / "index.html"
 
 app = FastAPI(title="FieldOps Copilot")
 
 
 class Question(BaseModel):
     question: str = Field(max_length=1000)
-
-
-@app.get("/", include_in_schema=False)
-def home():
-    return FileResponse(PAGE)
 
 
 @app.get("/api/health")
@@ -79,12 +71,3 @@ class AnswerStream(StreamingResponse):
 def stream_answer(body: Question):
     """Server-sent events for the NestJS API: see ask_stream(), plus error {"message"}."""
     return AnswerStream(clean(body))
-
-
-@app.post("/api/ask")
-def ask_question(body: Question):
-    question = clean(body)
-    try:
-        return ask(question)
-    except AskError as e:
-        raise HTTPException(503, str(e))

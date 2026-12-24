@@ -2,10 +2,22 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "fieldops",
+      "name": "ai-engine",
       "runtimeExecutable": "services/ai-engine/.venv/Scripts/python.exe",
       "runtimeArgs": ["-m", "uvicorn", "server:app", "--app-dir", "services/ai-engine", "--port", "8000"],
       "port": 8000
+    },
+    {
+      "name": "api",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "apps/api", "run", "start:dev"],
+      "port": 3000
+    },
+    {
+      "name": "web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "apps/web", "run", "dev"],
+      "port": 3001
     }
   ]
 }

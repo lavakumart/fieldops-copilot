@@ -76,6 +76,7 @@ test('text reaches the caller before the answer is finished', async () => {
   const response = await chat();
   expect(response.status).toBe(200);
   expect(response.headers.get('content-type')).toContain('text/event-stream');
+  expect(response.headers.get('cache-control')).toContain('no-transform');
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
   expect((await reader.read()).value).toBe(DELTA); // the AI service is still writing here
   finish();
