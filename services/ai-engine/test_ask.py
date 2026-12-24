@@ -68,7 +68,7 @@ class StreamTest(unittest.TestCase):
                 yield step
 
         with patch.object(ask, "stream_reply", fake), patch.object(ask, "search", lambda q: ROWS), \
-                patch.object(ask, "search_tables", lambda q: []), \
+                patch.object(ask, "search_extracts", lambda *args: []), \
                 patch.object(ask, "CHAT_MODELS", ["m"] * len(models)), redirect_stderr(StringIO()):
             return "".join(server.answer_events("q"))
 

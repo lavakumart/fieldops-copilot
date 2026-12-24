@@ -81,23 +81,23 @@ def search(question: str, limit: int = 10):
         return conn.execute(SEARCH, {"vector": vector, "question": question, "limit": limit}).fetchall()
 
 
-TABLES = """
+EXTRACTS = """
 WITH hits AS (
-    SELECT t.id, count(*) OVER (PARTITION BY w.lexeme) AS tables_with_word
-    FROM manual_tables t, unnest(t.words) w
-    WHERE w.lexeme = ANY (tsvector_to_array(search_words(%(question)s)))
+    SELECT t.id, count(*) OVER (PARTITION BY w.lexeme) AS found_in
+    FROM manual_extracts t, unnest(t.words) w
+    WHERE t.kind = %(kind)s AND w.lexeme = ANY (tsvector_to_array(search_words(%(question)s)))
 )
 SELECT d.file_name, t.page, t.content
-FROM hits JOIN manual_tables t USING (id) JOIN documents d ON d.id = t.document_id
+FROM hits JOIN manual_extracts t USING (id) JOIN documents d ON d.id = t.document_id
 GROUP BY t.id, d.file_name
-ORDER BY sum(ln(1 + (SELECT count(*) FROM manual_tables)::float / tables_with_word)) DESC, t.id
+ORDER BY sum(ln(1 + (SELECT count(*) FROM manual_extracts WHERE kind = %(kind)s)::float / found_in)) DESC, t.id
 LIMIT %(limit)s"""
 
 
-def search_tables(question: str, limit: int = 3):
-    """Tables by keyword only: their part numbers, sizes and column names are exact words."""
+def search_extracts(question: str, kind: str, limit: int):
+    """Tables or boxed warnings, by keyword only. Both are short and use exact words."""
     with psycopg.connect(DATABASE_URL) as conn:
-        return conn.execute(TABLES, {"question": question, "limit": limit}).fetchall()
+        return conn.execute(EXTRACTS, {"question": question, "kind": kind, "limit": limit}).fetchall()
 
 
 def normalize(text: str) -> str:
@@ -225,7 +225,7 @@ def ask_stream(question: str):
         rows = search(question)
         if not rows:
             raise AskError("The chunks table is empty. Run ingest.py first.")
-        rows += search_tables(question)
+        rows += search_extracts(question, "table", 3) + search_extracts(question, "warning", 2)
         for event, data in generate(question, rows):
             if event == "result":
                 data["retrieved"] = [{"file": f, "page": p}

@@ -1,11 +1,11 @@
-"""Offline tests for reading tables. Run: python -m unittest"""
+"""Offline tests for reading tables and warnings. Run: python -m unittest"""
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
 import pdfplumber
 
-from tables import is_data, read_table, read_tables
+from extracts import is_data, read_table, read_tables, read_warnings
 
 MANUAL = Path(__file__).resolve().parents[2] / "data" / "pump-manual.pdf"
 
@@ -49,6 +49,12 @@ class ManualTest(unittest.TestCase):
         self.assertIn((37, "12x8x22L | 26 | 13.50"), lines)      # merged cell
         self.assertIn((52, "1–013–2 | Seal cage | 2 | -"), lines)  # which column is empty
         self.assertIn((50, "Pump takes too much power | Misalignment | Realign pump and driver."), lines)  # next page
+
+    def test_warnings_hold_only_their_box(self):
+        warnings = read_warnings(MANUAL)
+        self.assertIn((27, "WARNING:\nNever operate a pump without a properly installed coupling guard.\n"
+                           "Personal injury will occur if you run the pump without a coupling guard."), warnings)
+        self.assertLess(max(len(text) for _, text in warnings), 900)
 
 
 if __name__ == "__main__":

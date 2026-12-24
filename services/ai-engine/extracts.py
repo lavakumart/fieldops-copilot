@@ -1,7 +1,10 @@
-"""Read the ruled tables of a PDF, which plain text extraction runs together."""
+"""Read the ruled tables and boxed warnings of a PDF, which plain text extraction runs together."""
 import logging
+import re
 
 import pdfplumber
+
+SIGNAL = re.compile(r"(DANGER|WARNING|CAUTION|NOTICE):")
 
 
 def read_table(table) -> list[list[str]]:
@@ -45,4 +48,23 @@ def read_tables(path) -> list[tuple[int, str]]:
                         row[0] = last[1][-1][0]
                 last = (page_no, rows)
                 found.append((page_no, "\n".join(" | ".join(cell or "-" for cell in row) for row in rows)))
+    return found
+
+
+def read_warnings(path) -> list[tuple[int, str]]:
+    """(page, text) for each warning printed between two ruled lines."""
+    logging.getLogger("pdfminer").setLevel(logging.ERROR)
+    found = []
+    with pdfplumber.open(path) as pdf:
+        for page_no, page in enumerate(pdf.pages, start=1):
+            rules = sorted(shape["top"] for shape in page.lines + page.rects + page.curves
+                           if shape["width"] > 150 and shape["height"] < 3)
+            for line in page.extract_text_lines():
+                if not SIGNAL.match(line["text"]):
+                    continue
+                boxed = any(0 < line["top"] - rule < 15 for rule in rules)
+                end = next((rule for rule in rules if rule > line["bottom"]), None)
+                if boxed and end:
+                    box = (max(0, line["x0"] - 3), line["top"] - 1, page.width, end)
+                    found.append((page_no, page.crop(box).extract_text()))
     return found
