@@ -34,7 +34,8 @@ export class ChatService {
 
     response.status(200).set({
       'Content-Type': 'text/event-stream; charset=utf-8',
-      'Cache-Control': 'no-store',
+      // no-transform: a proxy that compresses the stream would hold it back until the end.
+      'Cache-Control': 'no-store, no-transform',
       'X-Accel-Buffering': 'no', // stops a proxy such as nginx from holding the text back
     });
     response.flushHeaders();

@@ -1,0 +1,14 @@
+import type { NextConfig } from 'next';
+
+const nextConfig: NextConfig = {
+  // The browser calls /api/* here and Next.js passes it to NestJS, so no CORS setup is needed.
+  rewrites: async () => [
+    { source: '/api/:path*', destination: `${process.env.API_URL || 'http://127.0.0.1:3000'}/:path*` },
+  ],
+  devIndicators: { position: 'bottom-right' }, // the default place covers "Sign out"
+  // The repo has its own CLAUDE.md, so stop `next dev` from writing an AGENTS.md.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
+};
+
+export default nextConfig;

@@ -22,6 +22,9 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
    - Checked with curl: a cited answer streams with a token, 401 without one, 503 when the AI service is stopped.
    - If the caller leaves, the relay and the Gemini request stop.
    - 16 API tests and 9 Python tests pass. Evals are unchanged: page cited 9/9, expected fact 9/9, refusals 2/2, average 3.3 s.
+8. **Phase 2, part 3.** Added the Next.js app in `apps/web` with the login and Copilot chat screens, built from the live Figma file. Removed the plain page and the open `/api/ask` route.
+   - Tested in the browser at 1280, 768 and 375 px: wrong password, both roles, streamed answer, switching sources, question not covered, API stopped, Gemini overloaded, rejected token.
+   - Found and fixed: Next.js compressed the stream and held it until the end. NestJS now sends `no-transform`.
 
 ## Decisions
 
@@ -39,6 +42,9 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 | 24 Dec 2026 | `chunks` keeps `file_name` next to `document_id` | Search and citations use it; no change to `ask.py` queries |
 | 24 Dec 2026 | Stream the text first, then replace it with the checked answer in the `result` event | Quotes can only be checked once the whole reply has arrived |
 | 24 Dec 2026 | `ask()` reads the same stream as the chat | The evals then test what users get |
+| 24 Dec 2026 | The browser calls `/api/*` on the web app, which passes it to NestJS | One address, so no CORS setup |
+| 24 Dec 2026 | The token is kept in `sessionStorage` | Works with the existing Bearer login; ends when the tab closes. Consider an httpOnly cookie before leaving localhost |
+| 24 Dec 2026 | The product name is "FieldOps Copilot" | The live Figma file uses it; only the older Word document says "Maintenance Copilot" |
 
 ## Known issues
 
@@ -48,15 +54,17 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 - Some answers lack an inline `[1]` marker, although the source is still listed.
 - The flame-test answer refuses a flame on crude oil, but some versions quote the permitted case first. Read safety answers yourself.
 - Page numbers are PDF pages. The manual's printed numbers are 2 lower (PDF page 29 is printed as 27).
-- The NestJS API has a login, but the page and FastAPI on port 8000 do not use it yet. Keep the app on localhost.
-- Streamed text is unchecked until the `result` event. The chat screen must mark it as provisional, clear it on `reset`, and show the `result` answer instead.
-- FastAPI has no login of its own and still serves the old page. Remove the page and `/api/ask` in part 3, so the browser talks only to NestJS.
+- FastAPI on port 8000 has no login of its own; only NestJS should call it. Keep the app on localhost.
+- Streamed text is unchecked until the `result` event. The chat screen says so while it is being written, then replaces it.
+- The model sometimes cites one short quote for several different claims, so the quote proves only one of them. Look at this in phase 3.
+- Each question stands alone: the model does not see earlier questions in the chat.
+- The chat heading "Pump P-101" is fixed, as in the design. There is no equipment choice yet.
+- When Gemini is overloaded, an answer or an error can take over 20 seconds.
 - Login has no limit on repeated attempts. Add one before the app leaves localhost.
 - A token lasts one hour and carries the role, so a role change takes effect at the next login.
 - The database checks that an approved work order names an approver, not that the approver is a supervisor. Decide this in phase 4.
 
 ## Open questions
 
-- Product name: the guide says "Fieldops Copilot", the screens say "Maintenance Copilot".
-- The Figma document contains only the Login and Copilot chat screens. The Work order review and Documents screens still need a design, or need checking in the Figma file.
+- Answered: the live Figma file has all four screens, including Work order review and Documents. The Word document shows only two.
 - The guide's API has no way to submit a draft, list work orders, or let a technician revise a rejected one (`PATCH` is supervisor only).
