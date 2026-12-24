@@ -28,7 +28,7 @@ If you already loaded a manual before the migrations existed, step 2 links it. Y
 1. Start the database (step 1 above) if it is not running.
 2. AI service, from `services/ai-engine`: `.venv\Scripts\python.exe -m uvicorn server:app --port 8000`
 3. Open http://127.0.0.1:8000 (API docs are at `/docs`).
-4. API, from `apps/api`: `npm run start:dev`. It listens on http://127.0.0.1:3000 and has `POST /auth/login` so far. The web page does not use it yet.
+4. API, from `apps/api`: `npm run start:dev`. It listens on http://127.0.0.1:3000 and has `POST /auth/login` and `POST /chat`, which streams the answer and needs the AI service running. The web page does not use it yet.
 
 ## Test
 

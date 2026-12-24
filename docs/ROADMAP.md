@@ -8,8 +8,8 @@ Source: Fieldops Copilot project guide v1.0 and the Figma document. Last updated
 flowchart TD
     P0["Setup: repo, database, Gemini key<br/>DONE"] --> P1A["Phase 1a: ingest one PDF, cited answer, basic page<br/>DONE"]
     P1A --> P1B["Phase 1b: checked citations and first eval set<br/>DONE"]
-    P1B --> P2A["Phase 2, part 1: NestJS login and roles, database tables<br/>DONE"]
-    P2A --> P2["Phase 2, parts 2 and 3: streaming chat, Next.js screens<br/>YOU ARE HERE"]
+    P1B --> P2A["Phase 2, parts 1 and 2: NestJS login and roles, tables, streaming chat<br/>DONE"]
+    P2A --> P2["Phase 2, part 3: Next.js login and chat screens<br/>YOU ARE HERE"]
     P2 --> P3["Phase 3, weeks 7-10: tables, hybrid search, reranking, 30-question evals, tracing"]
     P3 --> P4["Phase 4, weeks 11-15: agent, MCP work-order tool, approval screen"]
     P4 --> P5["Phase 5, weeks 16-18: full Docker Compose, basic Kubernetes"]
@@ -28,9 +28,9 @@ flowchart TD
 | Ingest a PDF | Works, one manual, linked to the `documents` table | 5 to 10 manuals, table extraction |
 | Cited answer as JSON | Works: every quote is checked against the retrieved pages | None for phase 1 |
 | Eval set | 11 questions, `evals/run.py` | 30 questions in phase 3 |
-| NestJS API, login, roles | Login and role guard work; tables for users, equipment, documents and work orders exist | Chat and work-order endpoints |
+| NestJS API, login, roles | Login and role guard work; tables for users, equipment, documents and work orders exist | Work-order endpoints |
 | Next.js screens | One plain page | Login, chat, work orders, documents |
-| Streaming | Not started | SSE from the AI service through NestJS |
+| Streaming | Works: `POST /chat` relays SSE from the AI service | Show it in the Next.js chat |
 | Hybrid search, reranking | Vector search only | Keyword search, reranker |
 | Agent, MCP, approvals | Not started | All |
 | Deployment | Database container only | Containers for every service |
@@ -76,7 +76,7 @@ Done when: tests show a valid login, a wrong password, and a technician refused 
 Do not build chat or screens yet. Update the roadmap and log.
 ```
 
-### Prompt 3: streaming chat (next)
+### Prompt 3: streaming chat (done 24 December 2026)
 
 ```text
 Phase 2, part 2. Stream answers over SSE: FastAPI sends text, then the checked citations;
@@ -86,7 +86,7 @@ Done when: a curl call with a token streams a cited answer and one without a tok
 Rerun evals/run.py and report any score change. Update the roadmap and log.
 ```
 
-### Prompt 4: login and chat screens
+### Prompt 4: login and chat screens (next)
 
 ```text
 Phase 2, part 3. In apps/web, replace the plain page with a Next.js TypeScript app with two screens:

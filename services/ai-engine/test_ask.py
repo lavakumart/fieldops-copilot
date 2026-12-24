@@ -1,6 +1,16 @@
 """Offline tests for citation checking. Run: python -m unittest"""
+import asyncio
+import threading
+import time
 import unittest
+from contextlib import redirect_stderr
+from io import StringIO
+from unittest.mock import patch
 
+import httpx2
+
+import ask
+import server
 from ask import Citation, Reply, verify
 
 ROWS = [("m.pdf", 5, "Always disconnect\n and lock out power – first."), ("m.pdf", 6, "Check the bearings.")]
@@ -32,6 +42,90 @@ class VerifyTest(unittest.TestCase):
         answer, kept = run("A [1], B [2], C [1, 2].", cite("made up quote here"), cite("Check the bearings.", 6, number=2))
         self.assertEqual(answer, "A, B [1], C [1].")
         self.assertEqual(len(kept), 1)
+
+
+class StreamTest(unittest.TestCase):
+    """Fake models: a string is sent as text, a Reply ends the reply, an exception is raised."""
+
+    def events(self, *models):
+        replies = iter(models)
+
+        def fake(model, messages):
+            for step in next(replies):
+                if isinstance(step, Exception):
+                    raise step
+                if isinstance(step, Reply):
+                    return step
+                yield step
+
+        with patch.object(ask, "stream_reply", fake), patch.object(ask, "search", lambda q: ROWS), \
+                patch.object(ask, "CHAT_MODELS", ["m"] * len(models)), redirect_stderr(StringIO()):
+            return "".join(server.answer_events("q"))
+
+    def names(self, text):
+        return [line[7:] for line in text.splitlines() if line.startswith("event: ")]
+
+    good = Reply(covered=True, answer="Lock out [1].", citations=[cite("disconnect and lock out power")])
+    bad = Reply(covered=True, answer="Lock out [1].", citations=[cite("this quote is made up")])
+
+    def test_answer_is_read_from_unfinished_json(self):
+        full = '{"covered": true, "answer": "Stay \\"clear\\" \\u2013 below 32\\u00b0F", "citations": []}'
+        answer = 'Stay "clear" – below 32°F'
+        seen = [ask.partial_answer(full[:i]) for i in range(len(full) + 1)]
+        self.assertEqual(seen[-1], answer)
+        self.assertTrue(all(answer.startswith(part) for part in seen))
+        self.assertGreater(len(set(seen)), 10)
+
+    def test_text_then_checked_result(self):
+        text = self.events(["Lock ", "out [1].", self.good])
+        self.assertEqual(self.names(text), ["delta", "delta", "result"])
+        self.assertIn('"retrieved"', text)
+
+    def test_failure_midway_resets_and_uses_the_next_model(self):
+        text = self.events(["Lo", httpx2.ReadTimeout("slow")], ["Lock out [1].", self.good])
+        self.assertEqual(self.names(text), ["delta", "reset", "delta", "result"])
+
+    def test_unverified_text_is_replaced(self):
+        text = self.events(["Lock out [1].", self.bad])
+        self.assertEqual(self.names(text), ["delta", "result"])
+        self.assertIn(ask.NOT_VERIFIED, text)
+
+    def test_errors_end_the_stream_with_a_message(self):
+        text = self.events([httpx2.ConnectError("down")])
+        self.assertEqual(self.names(text), ["error"])
+        self.assertIn("No Gemini model is available", text)
+        text = self.events([KeyError("secret detail")])
+        self.assertEqual(self.names(text), ["error"])
+        self.assertNotIn("secret detail", text)
+
+    def test_generator_is_closed_when_the_caller_leaves(self):
+        closed = threading.Event()
+
+        def endless(question):
+            try:
+                while True:
+                    yield "delta", {"text": "x"}
+                    time.sleep(0.01)
+            finally:
+                closed.set()
+
+        async def call():
+            first_text = asyncio.Event()
+
+            async def send(message):
+                if message.get("body"):
+                    first_text.set()
+
+            async def receive():
+                await first_text.wait()
+                return {"type": "http.disconnect"}
+
+            scope = {"type": "http", "asgi": {"spec_version": "2.3"}}
+            await asyncio.wait_for(server.AnswerStream("q")(scope, receive, send), 5)
+            return closed.is_set()
+
+        with patch.object(server, "ask_stream", endless):
+            self.assertTrue(asyncio.run(call()))
 
 
 if __name__ == "__main__":
