@@ -11,7 +11,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from ask import AskError, ask, search  # noqa: E402
+from ask import AskError, ask, search, search_tables  # noqa: E402
 
 PAUSE = 2  # seconds between questions, for Gemini's per-minute limits
 
@@ -41,7 +41,9 @@ def score_search(questions: list):
             pages = [page for _, page, _ in search(q["question"])]
             rank = next((i for i, page in enumerate(pages, 1) if page in q["pages"]), None)
             ranks["Other wording" if q["type"] == "other_wording" else "Manual's wording"].append(rank)
-            print(f'{q["id"]:<24} rank {rank or "not found"}')
+            tables = [page for _, page, _ in search_tables(q["question"])]
+            table = next((f", table {i}" for i, page in enumerate(tables, 1) if page in q["pages"]), "")
+            print(f'{q["id"]:<24} rank {rank or "not found"}{table}')
     print(f"\n{'Right page in the':<18} top 1  top 3  top 5  top 10  mean reciprocal rank")
     for name, found in ranks.items():
         tops = "".join(f"{sum(r is not None and r <= top for r in found):>4}/{len(found)}" for top in (1, 3, 5, 10))

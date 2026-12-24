@@ -1,3 +1,8 @@
+"""Store a manual. Run from services/ai-engine:
+
+python ingest.py ../../data/pump-manual.pdf            passages (uses Gemini) and tables
+python ingest.py --tables ../../data/pump-manual.pdf   only the tables of a stored manual, no Gemini
+"""
 import sys
 import time
 from pathlib import Path
@@ -9,6 +14,7 @@ from pgvector.psycopg import register_vector
 from pypdf import PdfReader
 
 from config import DATABASE_URL, embed
+from tables import read_tables
 
 BATCH = 50  # Gemini's free tier allows 100 embeddings per minute
 
@@ -30,14 +36,29 @@ def embed_batch(texts, attempts=4):
 def check_schema():
     """Stop before using any Gemini quota if the migrations have not been run."""
     with psycopg.connect(DATABASE_URL) as conn:
-        linked = conn.execute(
-            "SELECT 1 FROM information_schema.columns "
-            "WHERE table_name = 'chunks' AND column_name = 'document_id'").fetchone()
-    if not linked:
+        ready = conn.execute("SELECT to_regclass('manual_tables')").fetchone()[0]
+    if not ready:
         sys.exit("The database tables are not ready. In apps/api, run: npm run db:migrate")
+
+def store_tables(conn, document_id, tables):
+    conn.execute("DELETE FROM manual_tables WHERE document_id = %s", (document_id,))
+    for page_no, text in tables:
+        conn.execute("INSERT INTO manual_tables (document_id, page, content) VALUES (%s, %s, %s)",
+                     (document_id, page_no, text))
+    print(f"Stored {len(tables)} tables")
+
+def only_tables(path: Path):
+    check_schema()
+    tables = read_tables(path)
+    with psycopg.connect(DATABASE_URL) as conn:
+        document = conn.execute("SELECT id FROM documents WHERE file_name = %s", (path.name,)).fetchone()
+        if not document:
+            sys.exit(f"{path.name} is not stored yet. Run without --tables first.")
+        store_tables(conn, document[0], tables)
 
 def main(path: Path):
     check_schema()
+    tables = read_tables(path)
     rows = []
     for page_no, page in enumerate(PdfReader(path).pages, start=1):
         text = (page.extract_text() or "").replace("\x00", "").strip()
@@ -64,9 +85,14 @@ def main(path: Path):
                 "INSERT INTO chunks (document_id, file_name, page, content, embedding) "
                 "VALUES (%s, %s, %s, %s, %s)",
                 (document_id, path.name, page_no, text, Vector(vector)))
+        store_tables(conn, document_id, tables)
     print(f"Stored {len(rows)} chunks from {path.name}")
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("Usage: python ingest.py ../../data/pump-manual.pdf")
-    main(Path(sys.argv[1]))
+    args = sys.argv[1:]
+    run = main
+    if args[:1] == ["--tables"]:
+        run, args = only_tables, args[1:]
+    if len(args) != 1:
+        sys.exit(__doc__)
+    run(Path(args[0]))
