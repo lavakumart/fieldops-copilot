@@ -11,6 +11,9 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 2. **Run the app locally.** Added `server.py` (FastAPI), a plain web page, `README.md` and `.claude/launch.json`. Tested in the browser at http://localhost:8000.
 3. **First push.** The user committed and pushed the working app to `main` (`f5f7101`).
 4. **Design review.** Read the project guide (v1.0) and the Figma document, compared them with the code, and wrote `docs/ROADMAP.md` and `CLAUDE.md`.
+5. **Phase 1b.** `ask()` returns JSON with citations whose quotes are checked against the retrieved text. Added `test_ask.py` and an 11-question eval set.
+   - Final run: page cited 9/9, expected fact 9/9, refusals 2/2, average 1.9 s.
+   - Earlier runs had errors from Gemini overloads and one vibration answer with no verifiable citation. After the fixes, vibration passed 8 of 8 repeats.
 
 ## Decisions
 
@@ -20,13 +23,18 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 | 24 Dec 2026 | Human approval for every work order | From the guide: safety and accountability |
 | 24 Dec 2026 | Gemini through the OpenAI SDK (the guide says OpenAI or Anthropic) | The available key is Gemini; the SDK keeps a later switch small |
 | 24 Dec 2026 | `gemini-embedding-2` at 1536 dimensions | Fits the existing `vector(1536)` column |
-| 24 Dec 2026 | Flash-Lite first, Flash as backup | Flash was overloaded (503) during testing |
+| 24 Dec 2026 | Flash-Lite first, then 3.5 Flash-Lite, then Flash | Flash was often overloaded (503) during testing |
+| 24 Dec 2026 | Do not use `gemini-3.1-flash-lite` | It added safety warnings that were not in the excerpt |
+| 24 Dec 2026 | Send 10 passages to the model (the guide says 5) | The best vibration passage ranks 9th; phase 3 reranking should allow fewer |
 
 ## Known issues
 
 - One test answer listed "test flanges for leakage with flame or match" (manual p. 48) as a safety warning. The manual limits it to non-explosive liquids and areas. Use this as an eval case.
 - The manual has no dedicated vibration entry, so answers to that question are inferred from related faults.
-- Citations are text written by the model. Nothing checks yet that a cited page was among the retrieved passages.
+- The citation check proves a quote is in the manual, not that the answer interprets it correctly.
+- Some answers lack an inline `[1]` marker, although the source is still listed.
+- The flame-test answer refuses a flame on crude oil, but some versions quote the permitted case first. Read safety answers yourself.
+- Page numbers are PDF pages. The manual's printed numbers are 2 lower (PDF page 29 is printed as 27).
 - There is no login. Keep the app on localhost.
 
 ## Open questions

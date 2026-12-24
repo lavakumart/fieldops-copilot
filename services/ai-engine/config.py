@@ -25,7 +25,7 @@ EMBED_DIM = 1536  # must match the vector(1536) column
 
 # Tried in order, so an overloaded model falls through to the next one.
 CHAT_MODELS = [m.strip() for m in os.getenv(
-    "CHAT_MODELS", "gemini-flash-lite-latest,gemini-flash-latest").split(",") if m.strip()]
+    "CHAT_MODELS", "gemini-flash-lite-latest,gemini-3.5-flash-lite,gemini-flash-latest").split(",") if m.strip()]
 
 # Gemini offers an OpenAI-compatible endpoint, so the OpenAI SDK works with it.
 client = OpenAI(
