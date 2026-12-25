@@ -74,7 +74,8 @@ ORDER BY coalesce(1.0 / (60 + v.rank), 0) + coalesce(0.5 / (60 + k.rank), 0) DES
 LIMIT %(limit)s"""
 
 
-def search(question: str, limit: int = 10):
+def search(question: str, limit: int = 8):
+    """8 passages: with 10 the model mixed up similar table rows, with 5 it missed answers."""
     vector = Vector(embed([question])[0])
     with psycopg.connect(DATABASE_URL) as conn:
         register_vector(conn)

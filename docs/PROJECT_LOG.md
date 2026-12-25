@@ -34,6 +34,10 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
    - "Can I run the pump with the coupling guard off?": 0/3 to 3/3.
    - Full set, now 48 questions: page cited 43/43, expected fact 42/43, refusals 5/5, average 3.1 s. Run in two parts because the Gemini quota ran out. One right answer ("0 seal cages") was first marked wrong by the test pattern.
    - 18 API tests and 15 Python tests pass.
+11. **Phase 3d: reranking, tested and left out.** The model now gets 8 passages instead of 10.
+   - Tested two free local models (MiniLM and Jina turbo, 0.4 to 0.6 s per question). Jina was better: right page in the top 5 for 52/55 questions, from 48/55.
+   - Answers did not gain from it. On the 4 hardest questions, 4 tries each, Jina with 7 passages and plain search with 8 both scored 15/16. With 5 plain passages, 3 of those 4 failed every time.
+   - Full set with 8 passages: page cited 43/43, expected fact 43/43, refusals 5/5. Average 4.5 s, with Gemini overloaded twice.
 
 ## Decisions
 
@@ -57,12 +61,13 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 | 24 Dec 2026 | Keyword search counts for half in the combined ranking | Full weight scored higher on the manual's own wording but lost pages when the question used other words |
 | 25 Dec 2026 | `pdfplumber` for tables, next to `pypdf` for text | Free and local; it reads merged cells and empty columns, which plain text loses |
 | 25 Dec 2026 | Tables and warnings are extra passages found by keyword only | No embedding cost, and they do not push normal passages out |
+| 25 Dec 2026 | Send 8 passages, no reranker | Same answers as a local reranker without its model, packages and half a second. With 10 passages, similar table rows were mixed up more often |
 
 ## Known issues
 
-- Similar part numbers can be mixed up: one answer about 3-904-9 used the row of 1-904-9 (1 of 5 tries on the final version). The cited row shows the number, so check it.
+- Similar part numbers can be mixed up: with 10 passages, 3-904-9 was answered from the row of 1-904-9 in 4 of 9 tries. With 8 it was right 5 of 5 times, but check the number in the cited row.
 - The page number of a table or warning is right, but a cited table row is shown with " | " between cells, and merged cells are repeated. It is not the printed layout.
-- Hybrid search ranks questions in other words a little lower (mean reciprocal rank 0.77 to 0.65). The right page is still in the 10 passages sent, 12/12. Reranking should recover this; do not send fewer passages before that.
+- For 3 questions in other words the right page is only 6th or 7th of the 8 passages sent, so do not send fewer. With more manuals this gets tighter: measure again and reconsider a reranker.
 - One test answer listed "test flanges for leakage with flame or match" (manual p. 48) as a safety warning. The manual limits it to non-explosive liquids and areas. Use this as an eval case.
 - The manual has no dedicated vibration entry, so answers to that question are inferred from related faults.
 - The citation check proves a quote is in the manual, not that the answer interprets it correctly.

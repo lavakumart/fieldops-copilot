@@ -52,7 +52,7 @@
   {"id": "nothing-out", "type": "other_wording", "question": "I switched it on but nothing comes out of the outlet.", "pages": [47]},
   {"id": "chem-splash", "type": "other_wording", "question": "Some product got into my eyes, what now?", "pages": [8]},
   {"id": "top-up-lube", "type": "other_wording", "question": "Is it OK to blend two kinds of lubricant in the bearings?", "pages": [32]},
-  {"id": "backwards", "type": "other_wording", "question": "The motor was wired up the wrong way round. How do I find out?", "pages": [26, 27, 47]},
+  {"id": "backwards", "type": "other_wording", "question": "The motor was wired up the wrong way round. How do I find out?", "pages": [26, 27, 47, 50]},
   {"id": "old-seal", "type": "other_wording", "question": "Can I refit the seal I just took out?", "pages": [32]},
   {"id": "hoisting", "type": "other_wording", "question": "How do I safely pick up the whole set with a crane?", "pages": [9, 10, 11, 15]},
   {"id": "concrete", "type": "other_wording", "question": "How big does the concrete block underneath need to be?", "pages": [16]},
