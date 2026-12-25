@@ -8,7 +8,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import pg from 'pg';
-import type { Role } from '../auth/auth.guard.js';
+import type { Role, TokenPayload } from '../auth/auth.guard.js';
 import { quoted } from './citations.js';
 import type { CitationDto, CreateWorkOrderDto, EditWorkOrderDto } from './work-orders.controller.js';
 
@@ -56,8 +56,8 @@ export class WorkOrdersService {
     return this.transaction(userId, (db, user) => this.read(db, user, id));
   }
 
-  create(userId: string, body: CreateWorkOrderDto) {
-    return this.transaction(userId, async (db, user) => {
+  create({ sub, agent }: TokenPayload, body: CreateWorkOrderDto) {
+    return this.transaction(sub, async (db, user) => {
       if (user.role !== 'technician') throw new ForbiddenException();
       const equipmentId = await this.equipmentId(db, body.equipment);
       const citations = await this.checkCitations(db, body.citations);
@@ -66,19 +66,23 @@ export class WorkOrdersService {
          VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
         [equipmentId, body.task.trim(), body.priority, body.rationale.trim(), JSON.stringify(citations), user.id],
       );
-      await this.record(db, user, rows[0].id, 'created');
+      await this.record(db, user, rows[0].id, 'created', { agent });
       return this.read(db, user, rows[0].id);
     });
   }
 
-  /** The creator edits a draft or rejected order; a supervisor edits one that waits for approval. */
-  edit(userId: string, id: string, { version, equipment, task, priority }: EditWorkOrderDto) {
-    if (!equipment && !task && !priority) throw new BadRequestException('There is nothing to change.');
-    return this.transaction(userId, async (db, user) => {
+  /**
+   * The creator, or the agent for them, edits a draft or rejected order.
+   * A supervisor edits one that waits for approval.
+   */
+  edit({ sub, agent }: TokenPayload, id: string, body: EditWorkOrderDto) {
+    const { version, equipment, task, priority, rationale, citations } = body;
+    if (!equipment && !task && !priority && !rationale && !citations) throw new BadRequestException('There is nothing to change.');
+    return this.transaction(sub, async (db, user) => {
       const order = await this.lock(db, user, id);
       if (order.status === 'approved') throw new ConflictException('An approved work order cannot be changed.');
       if (order.status === 'pending_approval') {
-        if (user.role !== 'supervisor') {
+        if (user.role !== 'supervisor' || agent) {
           throw new ConflictException('This work order is waiting for approval, so only a supervisor can change it.');
         }
       } else if (order.created_by !== user.id) {
@@ -86,12 +90,14 @@ export class WorkOrdersService {
       }
       this.checkVersion(order, version);
       const equipmentId = equipment ? await this.equipmentId(db, equipment) : null;
+      const checked = citations ? JSON.stringify(await this.checkCitations(db, citations)) : null;
       await db.query(
         `UPDATE work_orders SET equipment_id = coalesce($2, equipment_id), task = coalesce($3, task),
-           priority = coalesce($4, priority) WHERE id = $1`,
-        [order.id, equipmentId, task?.trim() ?? null, priority ?? null],
+           priority = coalesce($4, priority), rationale = coalesce($5, rationale),
+           citations = coalesce($6, citations) WHERE id = $1`,
+        [order.id, equipmentId, task?.trim() ?? null, priority ?? null, rationale?.trim() ?? null, checked],
       );
-      await this.record(db, user, order.id, 'edited');
+      await this.record(db, user, order.id, 'edited', { agent });
       return this.read(db, user, order.id);
     });
   }
@@ -131,7 +137,7 @@ export class WorkOrdersService {
       } else {
         await db.query("UPDATE work_orders SET status = 'rejected' WHERE id = $1", [order.id]);
       }
-      await this.record(db, user, order.id, decision, reason);
+      await this.record(db, user, order.id, decision, { reason });
       return this.read(db, user, order.id);
     });
   }
@@ -178,7 +184,7 @@ export class WorkOrdersService {
     const { rows } = await db.query(
       `SELECT ${COLUMNS}, (
          SELECT json_agg(json_build_object(
-           'version', h.version, 'action', h.action, 'by', u.email, 'role', h.actor_role, 'at', h.created_at,
+           'version', h.version, 'action', h.action, 'by', u.email, 'role', h.actor_role, 'viaAgent', h.via_agent, 'at', h.created_at,
            'reason', h.reason, 'equipment', h.equipment_tag, 'task', h.task, 'priority', h.priority
          ) ORDER BY h.version)
          FROM work_order_events h JOIN users u ON u.id = h.actor_id WHERE h.work_order_id = w.id
@@ -190,13 +196,20 @@ export class WorkOrdersService {
     return rows[0];
   }
 
-  private async record(db: pg.PoolClient, user: User, id: string, action: Action, reason?: string) {
+  private async record(
+    db: pg.PoolClient,
+    user: User,
+    id: string,
+    action: Action,
+    { reason, agent }: { reason?: string; agent?: boolean } = {},
+  ) {
     await db.query(
       `INSERT INTO work_order_events
-         (work_order_id, version, action, actor_id, actor_role, reason, equipment_tag, task, priority)
-       SELECT w.id, w.version, $2, $3, $4, $5, e.tag, w.task, w.priority
+         (work_order_id, version, action, actor_id, actor_role, via_agent, reason,
+          equipment_tag, task, priority, rationale, citations)
+       SELECT w.id, w.version, $2, $3, $4, $5, $6, e.tag, w.task, w.priority, w.rationale, w.citations
        FROM work_orders w JOIN equipment e ON e.id = w.equipment_id WHERE w.id = $1`,
-      [id, action, user.id, user.role, reason ?? null],
+      [id, action, user.id, user.role, agent ?? false, reason ?? null],
     );
   }
 

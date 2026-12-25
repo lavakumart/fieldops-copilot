@@ -8,6 +8,12 @@
       "port": 8000
     },
     {
+      "name": "mcp-server",
+      "runtimeExecutable": "services/mcp-server/.venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "uvicorn", "server:app", "--app-dir", "services/mcp-server", "--port", "8001"],
+      "port": 8001
+    },
+    {
       "name": "api",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "apps/api", "run", "start:dev"],

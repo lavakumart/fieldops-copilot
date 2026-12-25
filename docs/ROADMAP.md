@@ -33,7 +33,8 @@ flowchart TD
 | Hybrid search, reranking | Vector and keyword search combined, plus tables and boxed warnings by keyword. A reranker was tested and not needed | Test a reranker again when there are more manuals |
 | Tracing | Works: one local record per question, read with `tracing.py` | None for phase 3 |
 | Approvals | Works in the API and the database: draft, submit, approve or reject, with history | Screens (4d) |
-| Agent, MCP | Not started | 4b and 4c |
+| MCP server | Works: create a draft, revise one, read one | None for phase 4b |
+| Agent | Not started | 4c |
 | Deployment | Database container only | Containers for every service |
 
 ## The right way to build it
@@ -121,8 +122,8 @@ Steps, each on its own branch:
 | Step | What | Status |
 |---|---|---|
 | 4a | Migration `007`, work-order routes in NestJS, approval tests | Done 25 December 2026 |
-| 4b | MCP server in `services/mcp-server`: create a draft, revise a draft, read a work order. No submit or approve tool. It calls NestJS with a short-lived token that works only on those three actions | Next |
-| 4c | LangGraph agent: search, draft, check quotes, save through MCP, pause for the decision. State kept in Postgres. Give the AI service a database login without access to users and work orders. Small draft eval set | |
+| 4b | MCP server in `services/mcp-server`: create a draft, revise a draft, read a work order. No submit or approve tool. It calls NestJS with a short-lived token that works only on those three actions | Done 25 December 2026 |
+| 4c | LangGraph agent: search, draft, check quotes, save through MCP, pause for the decision. State kept in Postgres. Give the AI service a database login without access to users and work orders. Small draft eval set | Next |
 | 4d | Work-order list and review screens, and a working "Draft work order" button | |
 | 4e | Full browser test as technician and supervisor | |
 
