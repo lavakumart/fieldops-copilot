@@ -54,6 +54,11 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
    - Reading the drafts found what the first checks missed: hands-on work without a lockout step. The manual's lockout and isolation warnings are now always sent along, and the eval requires lockout.
    - `gemini-flash-lite-latest` failed both repeats, and one draft told people to unlock the power. `gemini-3.5-flash-lite` had lockout in every draft it wrote.
    - Final draft eval: 6/6, with one case repeated because Gemini was unavailable. 37 API, 31 AI-service and 9 MCP tests pass. Search ranking was run, and one chat question answered; the full chat evals were not, because its prompt, search and models did not change.
+16. **Phase 4d: work-order screens.** `/work-orders` lists the orders, `/work-orders/:id` shows one with its task, sources and history, and "Draft work order" in the chat works for technicians.
+   - Run in the browser on a temporary copy of the database: draft, edit, submit, reject with a reason, revise with the copilot, submit, approve. An approval on an outdated page was refused with a "Reload" button. Checked at 1280, 768 and 375 px.
+   - This also repeated the full agent chain after the prompt and model changes of 4c. The agent's saved state was gone after the approval.
+   - With the MCP server stopped, drafting ends with a clear message.
+   - 5 web tests pass. The API and Python code did not change.
 
 ## Decisions
 
@@ -87,9 +92,13 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 | 25 Dec 2026 | The agent reads the decision from NestJS after each pause; nobody tells it | A false "approved" message to the agent then has no effect |
 | 25 Dec 2026 | A rejection does not wake the agent; the technician asks for a revision | They may prefer to edit it themselves, and it saves Gemini calls |
 | 25 Dec 2026 | Drafts use their own model list, without the smallest model | No draft is better than an unsafe one |
+| 25 Dec 2026 | Approve, reject and submit are blocked while there are unsaved edits | The decision covers what is saved, so the screen must show the same |
 
 ## Known issues
 
+- Leaving the chat for another screen clears the conversation.
+- The chat always drafts for P-101. The equipment can be changed on the draft, but the agent wrote it for the pump.
+- The list does not update by itself: open it again to see new work orders.
 - Read every draft before submitting it. Steps can be in the wrong order, for example vibration readings after the lockout although the pump must run for them.
 - Drafting fails with a message when both draft models are unavailable. This happened once in the final eval.
 - The agent refuses equipment that the manual is not for, but only because the prompt says so. Link manuals to equipment types when there are more manuals.

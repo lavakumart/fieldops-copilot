@@ -8,7 +8,10 @@ const nextConfig: NextConfig = {
   devIndicators: { position: 'bottom-right' }, // the default place covers "Sign out"
   // The repo has its own CLAUDE.md, so stop `next dev` from writing an AGENTS.md.
   agentRules: false,
-  experimental: { agentUpgrade: false },
+  experimental: {
+    agentUpgrade: false,
+    proxyTimeout: 120_000, // the agent can need this long when Gemini is busy; the default is 30 seconds
+  },
 };
 
 export default nextConfig;
