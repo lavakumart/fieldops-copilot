@@ -59,6 +59,12 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
    - This also repeated the full agent chain after the prompt and model changes of 4c. The agent's saved state was gone after the approval.
    - With the MCP server stopped, drafting ends with a clear message.
    - 5 web tests pass. The API and Python code did not change.
+17. **Phase 4e: final checks. Phase 4 is complete.** Run in the browser on a temporary copy of the database: a supervisor's own edits, a question that needs no work order, Gemini unavailable, and an expired login. This found four faults, now fixed:
+   - The agent drafted a work order for "What is part number 3-402-0?". It now refuses plain questions.
+   - A revised draft said "Unlock power to the driver" in the middle of a repair, copied from the first-start check on page 26. Repairs no longer see that passage, and the code refuses such a draft.
+   - The oil-change draft refilled the oil without putting the drain plug back, because the procedure continues on page 45. Drafts now also get the start of the next page when a procedure runs on.
+   - An expired login led to the login page without a reason. It now says so.
+   - Draft eval with the final prompt: all 7 cases right, vibration 4 of 4, one case repeated because Gemini was unavailable. The oil-change case now also accepts pages 44 and 45, where the procedure is, and requires the plug to go back before filling. Tests: 34 AI-service, 5 web.
 
 ## Decisions
 
@@ -93,9 +99,12 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 | 25 Dec 2026 | A rejection does not wake the agent; the technician asks for a revision | They may prefer to edit it themselves, and it saves Gemini calls |
 | 25 Dec 2026 | Drafts use their own model list, without the smallest model | No draft is better than an unsafe one |
 | 25 Dec 2026 | Approve, reject and submit are blocked while there are unsaved edits | The decision covers what is saved, so the screen must show the same |
+| 25 Dec 2026 | A draft that restores power or jogs the motor is refused in code, unless the problem is about starting or rotation | The same prompt gave safe and unsafe drafts on different runs, so a prompt alone is not enough |
 
 ## Known issues
 
+- An expired login loses unsaved edits on a work order.
+- After a rejection, the revised draft may cover a point only loosely, for example "check the bearings" by vibration readings alone.
 - Leaving the chat for another screen clears the conversation.
 - The chat always drafts for P-101. The equipment can be changed on the draft, but the agent wrote it for the pump.
 - The list does not update by itself: open it again to see new work orders.
