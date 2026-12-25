@@ -154,6 +154,16 @@ Test on a copy of the database: sign in, ask, draft, submit, approve, and restar
 while a work order waits.
 ```
 
+Steps, each on its own branch:
+
+| Step | What | Status |
+|---|---|---|
+| 5a | Container-ready services: listen address, allowed host names, health checks, and a setup script that takes every password from the environment | Done 25 December 2026 |
+| 5b | Four small Dockerfiles, not running as root, without `.env`, manuals or traces in the images | Next |
+| 5c | `infra/compose/app.yml`: every service with its own database volume, only the web port published. The development database keeps its own file and port 5433. Full test on a copy of the database | |
+| 5d | Kubernetes manifests in `infra/k8s`, for the cluster in Docker Desktop (turn it on first: none is installed) | |
+| 5e | Full test on the cluster, all tests again, documents | |
+
 ### Prompt 8: private cloud and SSO (phase 6)
 
 ```text

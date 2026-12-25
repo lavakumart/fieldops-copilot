@@ -7,7 +7,7 @@ import { migrate } from '../scripts/migrate.ts';
 import { seed, USERS } from '../scripts/seed.ts';
 import { AppModule } from '../src/app.module.js';
 import { Roles } from '../src/auth/auth.guard.js';
-import { createTestDatabase, dropTestDatabase } from './database.ts';
+import { createTestDatabase, dropTestDatabase, query } from './database.ts';
 
 // Stand-ins until the real work-order routes exist. The guard is the real one.
 @Controller('test')
@@ -86,5 +86,16 @@ test('missing, forged and expired tokens are refused', async () => {
   const expired = app.get(JwtService, { strict: false }).sign(payload, { expiresIn: -1 });
   for (const token of [undefined, 'nonsense', forged, expired]) {
     await get('/test/supervisor', token).expect(401);
+  }
+});
+
+test('the health check needs no token and fails while the tables are missing', async () => {
+  await get('/health').expect(200, { status: 'ok' });
+  const url = process.env.DATABASE_URL!;
+  await query(url, 'ALTER TABLE work_orders RENAME TO away');
+  try {
+    await get('/health').expect(503);
+  } finally {
+    await query(url, 'ALTER TABLE away RENAME TO work_orders');
   }
 });

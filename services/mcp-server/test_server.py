@@ -83,6 +83,14 @@ class ToolTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result.is_error)
         self.assertIn(expected, result.content[0].text)
 
+    async def test_health_and_allowed_host_names(self):
+        async with httpx2.AsyncClient(verify=TLS) as http:
+            self.assertEqual((await http.get(self.url.replace("/mcp", "/health"))).json(), {"status": "ok"})
+            other = await http.post(self.url, json={}, headers={"Host": "mcp-server:8001"})
+            self.assertEqual(other.status_code, 421)
+        hosts = server.allowed_hosts(" mcp-server, ").allowed_hosts
+        self.assertEqual(hosts, ["127.0.0.1:*", "localhost:*", "[::1]:*", "mcp-server:*"])
+
     async def test_only_three_tools_and_none_that_decides(self):
         async with Client(self.url) as client:
             tools = (await client.list_tools()).tools

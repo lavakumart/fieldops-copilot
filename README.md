@@ -40,6 +40,14 @@ Start the database (step 1 above) if it is not running. Then use one terminal fo
 
 Open http://localhost:3001 and sign in with a login from `apps/api/scripts/seed.ts`.
 
+## Settings for containers
+
+The Compose setup for the whole app is not ready yet (phase 5c). These settings are in place for it:
+
+- `HOST`: the address the API listens on. The default, `127.0.0.1`, accepts only this computer.
+- `MCP_ALLOWED_HOSTS`: extra names, separated by commas, that callers may use for the MCP server.
+- `npm run db:setup` in `apps/api`: runs the migrations and sets all passwords from `AI_DB_PASSWORD`, `TECHNICIAN_PASSWORD` and `SUPERVISOR_PASSWORD`. For local development, use `db:migrate` and `db:seed` instead.
+
 ## Test
 
 - `apps/api`: `npm test` (the database must be running; tests use their own databases)
