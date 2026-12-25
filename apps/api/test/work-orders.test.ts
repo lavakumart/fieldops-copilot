@@ -1,8 +1,12 @@
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { migrate } from '../scripts/migrate.ts';
 import { seed } from '../scripts/seed.ts';
 import { AppModule } from '../src/app.module.js';
@@ -23,6 +27,10 @@ type Name = 'technician' | 'technician2' | 'supervisor' | 'supervisor2';
 
 let app: INestApplication;
 let url: string;
+let ai: Server; // stands in for the Python service
+type Call = { path: string; token: string; body: any };
+let agentDoes: (call: Call) => Promise<{ status?: number; message?: string | null; detail?: unknown }>;
+const agentCalls: Call[] = [];
 const ids = {} as Record<Name, string>;
 
 const tokenFor = (name: Name, role = name.replace('2', '')) =>
@@ -59,6 +67,16 @@ beforeAll(async () => {
     SELECT id, file_name, 29, $1 FROM documents`, [TEXT]);
   await query(url, `INSERT INTO manual_extracts (document_id, kind, page, content)
     SELECT id, 'table', 30, 'Bolt M12 | Torque 80 Nm | 4' FROM documents`);
+  ai = createServer(async (req, res) => {
+    let text = '';
+    for await (const part of req) text += part;
+    const seen = { path: req.url!, token: req.headers.authorization!.slice(7), body: JSON.parse(text) };
+    agentCalls.push(seen);
+    const { status = 200, ...reply } = await agentDoes(seen);
+    res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(reply));
+  });
+  await once(ai.listen(0, '127.0.0.1'), 'listening');
+  process.env.AI_SERVICE_URL = `http://127.0.0.1:${(ai.address() as AddressInfo).port}`;
   process.env.DATABASE_URL = url;
   process.env.JWT_SECRET = 'test-secret-test-secret-test-secret';
   const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -68,6 +86,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await app?.close();
+  ai?.closeAllConnections();
+  ai?.close();
   await dropTestDatabase(DB);
 });
 
@@ -212,7 +232,7 @@ test('work orders and equipment need a token', async () => {
 });
 
 test('the agent token creates, reads and revises one draft, and nothing else', async () => {
-  const agent = (name: Name, workOrder?: string) => app.get(AuthService, { strict: false }).agentToken(ids[name], workOrder);
+  const agent = (name: Name, workOrder?: string) => app.get(AuthService, { strict: false }).agentToken(ids[name], workOrder ? { workOrder } : { run: randomUUID() });
   const creator = await agent('technician');
   const { body: made } = await call('post', '/work-orders', creator, DRAFT).expect(201);
   expect(made).toMatchObject({ status: 'draft', createdBy: 'technician@fieldops.example' });
@@ -251,6 +271,98 @@ test('the agent token creates, reads and revises one draft, and nothing else', a
   const { body: final } = await as('technician').get(path).expect(200);
   expect(final).toMatchObject({ status: 'pending_approval', version: 3 });
   expect(final.history[2].viaAgent).toBe(false);
+});
+
+test('the agent drafts, a repeated save makes no second draft, and the run ends after approval', async () => {
+  agentCalls.length = 0;
+  agentDoes = async ({ token }) => {
+    const first = await call('post', '/work-orders', token, DRAFT).expect(201);
+    const second = await call('post', '/work-orders', token, DRAFT).expect(201);
+    expect(second.body).toEqual(first.body);
+    return { message: null };
+  };
+  const { body } = await as('technician').post('/work-orders/draft', { equipment: 'P-101', problem: ' It vibrates ' }).expect(201);
+  expect(body).toMatchObject({ message: null, workOrder: { status: 'draft', version: 1, byAgent: true } });
+  expect(agentCalls).toHaveLength(1);
+  expect(agentCalls[0]).toMatchObject({
+    path: '/api/drafts', body: { equipment: { tag: 'P-101', type: 'Centrifugal pump' }, problem: 'It vibrates' },
+  });
+
+  const { id } = body.workOrder;
+  const path = `/work-orders/${id}`;
+  const { run } = agentCalls[0].body;
+  await as('technician').post(`${path}/revise`, { version: 1 }).expect(409); // not rejected
+  await as('technician').post(`${path}/submit`, { version: 1 }).expect(200);
+  await as('supervisor').post(`${path}/reject`, { version: 2, reason: 'Add the bolts' }).expect(200);
+  expect(agentCalls).toHaveLength(1); // a rejection alone does not wake the agent
+
+  agentDoes = async ({ token }) => {
+    await call('patch', path, token, { version: 3, task: 'Check the bolts' }).expect(200);
+    return { message: null };
+  };
+  await as('supervisor').post(`${path}/revise`, { version: 3 }).expect(403);
+  await as('technician2').post(`${path}/revise`, { version: 3 }).expect(404);
+  await as('technician').post(`${path}/revise`, { version: 2 }).expect(409);
+  const revised = await as('technician').post(`${path}/revise`, { version: 3 }).expect(200);
+  expect(revised.body).toMatchObject({ message: null, workOrder: { status: 'rejected', version: 4, task: 'Check the bolts' } });
+  expect(agentCalls.at(-1)).toMatchObject({ path: `/api/drafts/${run}/resume`, body: { work_order_id: id } });
+
+  await as('technician').post(`${path}/submit`, { version: 4 }).expect(200);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  agentDoes = async () => {
+    await held;
+    return { status: 500 };
+  };
+  // The supervisor does not wait for the agent, and its failure changes nothing.
+  await as('supervisor').post(`${path}/approve`, { version: 5 }).expect(200);
+  await vi.waitFor(() => expect(agentCalls).toHaveLength(3));
+  release();
+  expect((await statusOf(id)).status).toBe('approved');
+});
+
+test('no draft: the reason or the failure is passed on', async () => {
+  const ask = (name: Name = 'technician', body: object = { equipment: 'P-101', problem: 'x' }) =>
+    as(name).post('/work-orders/draft', body);
+  agentDoes = async () => ({ message: 'The manual does not cover this.' });
+  expect((await ask().expect(201)).body).toEqual({ workOrder: null, message: 'The manual does not cover this.' });
+  agentDoes = async () => ({ status: 503, detail: 'No Gemini model is available right now.' });
+  expect((await ask().expect(503)).body.message).toContain('No Gemini model');
+  agentDoes = async () => ({ status: 500, detail: 'secret detail' });
+  expect((await ask().expect(503)).body.message).not.toContain('secret');
+  // Saved, although the agent failed afterwards.
+  agentDoes = async ({ token }) => {
+    await call('post', '/work-orders', token, DRAFT).expect(201);
+    return { status: 500 };
+  };
+  expect((await ask().expect(201)).body.workOrder.status).toBe('draft');
+
+  agentCalls.length = 0;
+  await ask('supervisor').expect(403);
+  await ask('technician', { equipment: 'X-1', problem: 'x' }).expect(400);
+  await ask('technician', { equipment: 'P-101', problem: ' ' }).expect(400);
+  const { path } = await draft();
+  await as('technician').post(`${path}/submit`, { version: 1 }).expect(200);
+  await as('supervisor').post(`${path}/reject`, { version: 2, reason: 'x' }).expect(200);
+  await as('technician').post(`${path}/revise`, { version: 3 }).expect(409); // not drafted by the agent
+  expect(agentCalls).toEqual([]);
+});
+
+test("the AI service's database role reaches the manuals but not users or work orders", async () => {
+  const asAi = (sql: string) => query(url, `SET ROLE fieldops_ai; ${sql}`);
+  await asAi(`WITH d AS (INSERT INTO documents (file_name) VALUES ('ai.pdf') RETURNING id, file_name)
+    INSERT INTO chunks (document_id, file_name, page, content) SELECT id, file_name, 1, 'x' FROM d;
+    INSERT INTO manual_extracts (document_id, kind, page, content)
+      SELECT id, 'table', 1, 'x' FROM documents WHERE file_name = 'ai.pdf';
+    DELETE FROM documents WHERE file_name = 'ai.pdf' AND false;
+    CREATE TABLE agent.probe (id int); DROP TABLE agent.probe`);
+  for (const sql of [
+    'SELECT 1 FROM users', 'SELECT 1 FROM work_orders', 'SELECT 1 FROM work_order_events',
+    "UPDATE work_orders SET status = 'approved'", 'ALTER TABLE work_orders DISABLE TRIGGER ALL',
+    'CREATE TABLE public.probe (id int)', 'DROP TRIGGER work_orders_check_change ON work_orders',
+  ]) {
+    await expect(asAi(sql), sql).rejects.toThrow(/permission denied|must be owner/);
+  }
 });
 
 test('the database itself refuses what the API refuses', async () => {

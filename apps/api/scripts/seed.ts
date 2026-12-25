@@ -1,4 +1,4 @@
-/** Adds made-up users and equipment for local use. Safe to run again. Run: npm run db:seed */
+/** Adds made-up users and equipment, and the AI service's database password, for local use. Safe to run again. Run: npm run db:seed */
 import { hash } from 'bcryptjs';
 import pg from 'pg';
 import { databaseUrl } from '../src/config.ts';
@@ -16,10 +16,26 @@ const EQUIPMENT = [
   { tag: 'V-301', type: 'Separator', location: 'Processing area' },
 ];
 
-export async function seed(url: string): Promise<void> {
+function requireLocal(url: string) {
   if (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname)) {
     throw new Error('Seed data is for a local database only.');
   }
+}
+
+/** Lets fieldops_ai log in. Kept out of seed(): the role is shared with the test databases. */
+export async function allowAiLogin(url: string): Promise<void> {
+  requireLocal(url);
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    await client.query("ALTER ROLE fieldops_ai LOGIN PASSWORD 'local-ai'"); // public, as in .env.example
+  } finally {
+    await client.end();
+  }
+}
+
+export async function seed(url: string): Promise<void> {
+  requireLocal(url);
   const client = new pg.Client({ connectionString: url });
   await client.connect();
   try {
@@ -44,5 +60,6 @@ export async function seed(url: string): Promise<void> {
 
 if (import.meta.main) {
   await seed(databaseUrl());
+  await allowAiLogin(databaseUrl());
   console.log(`Seeded ${USERS.length} users and ${EQUIPMENT.length} equipment items.`);
 }

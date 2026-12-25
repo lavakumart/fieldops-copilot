@@ -26,9 +26,9 @@ export class AuthService {
     return { accessToken: await this.jwt.signAsync(payload) };
   }
 
-  /** A short token for the agent, to create one draft or to read and revise the given work order. */
-  agentToken(technicianId: string, workOrder?: string): Promise<string> {
-    const payload: TokenPayload = { sub: technicianId, role: 'technician', agent: true, ...(workOrder && { workOrder }) };
+  /** A short token for the agent, to create the draft of one run or to read and revise one work order. */
+  agentToken(technicianId: string, use: { run: string } | { workOrder: string }): Promise<string> {
+    const payload: TokenPayload = { sub: technicianId, role: 'technician', agent: true, ...use };
     return this.jwt.signAsync(payload, { expiresIn: '5m' });
   }
 }

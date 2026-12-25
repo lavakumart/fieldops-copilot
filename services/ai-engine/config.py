@@ -23,9 +23,16 @@ DATABASE_URL = require("DATABASE_URL")
 EMBED_MODEL = os.getenv("EMBED_MODEL", "gemini-embedding-2")
 EMBED_DIM = 1536  # must match the vector(1536) column
 
+MCP_URL = os.getenv("MCP_URL", "").strip() or "http://127.0.0.1:8001/mcp"
+
 # Tried in order, so an overloaded model falls through to the next one.
 CHAT_MODELS = [m.strip() for m in os.getenv(
     "CHAT_MODELS", "gemini-flash-lite-latest,gemini-3.5-flash-lite,gemini-flash-latest").split(",") if m.strip()]
+
+# For work-order drafts. gemini-flash-lite-latest is left out: it skipped steps, and once told people to
+# unlock the power (see evals/drafts.py). gemini-flash-latest is second because it is often overloaded.
+DRAFT_MODELS = [m.strip() for m in os.getenv(
+    "DRAFT_MODELS", "gemini-3.5-flash-lite,gemini-flash-latest").split(",") if m.strip()]
 
 # Gemini offers an OpenAI-compatible endpoint, so the OpenAI SDK works with it.
 client = OpenAI(

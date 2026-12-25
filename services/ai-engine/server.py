@@ -5,12 +5,14 @@ Run from services/ai-engine:  python -m uvicorn server:app --port 8000
 import json
 import sys
 import traceback
+import uuid
 
 import psycopg
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+import agent
 from ask import AskError, ask_stream
 from config import DATABASE_URL
 
@@ -71,3 +73,33 @@ class AnswerStream(StreamingResponse):
 def stream_answer(body: Question):
     """Server-sent events for the NestJS API: see ask_stream(), plus error {"message"}."""
     return AnswerStream(clean(body))
+
+
+class NewDraft(BaseModel):
+    run: uuid.UUID
+    equipment: agent.Equipment
+    problem: str = Field(min_length=1, max_length=1000)
+
+
+class Resume(BaseModel):
+    work_order_id: str
+    equipment: agent.Equipment
+
+
+def run_agent(action, *arguments) -> dict:
+    """message says why there is no new draft; null if there is one. NestJS reads the draft itself."""
+    try:
+        return {"message": action(*arguments)}
+    except AskError as e:
+        raise HTTPException(503, str(e))
+
+
+# The caller's token is only passed on: NestJS checks it when the agent uses its tools.
+@app.post("/api/drafts")
+def start_draft(body: NewDraft, authorization: str = Header()):
+    return run_agent(agent.start, str(body.run), body.equipment, body.problem, authorization)
+
+
+@app.post("/api/drafts/{run}/resume")
+def resume_draft(run: uuid.UUID, body: Resume, authorization: str = Header()):
+    return run_agent(agent.resume, str(run), body.work_order_id, body.equipment, authorization)

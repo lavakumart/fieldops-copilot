@@ -48,6 +48,12 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
    - NestJS can make a 5-minute agent token (`agentToken()` in `auth.service.ts`). It creates a draft, or reads and revises one named work order. All other routes refuse it.
    - Migration `008`: the history shows what the agent did, and keeps the reasoning and sources of each version.
    - 34 API tests and 9 MCP tests pass. The chain from MCP client to NestJS was also run on a temporary copy of the database, with a real manual quote, an invented one, an outdated version and a false token.
+15. **Phase 4c: drafting agent.** `agent.py` in the AI service is a LangGraph run: search, draft, save through MCP, pause, then revise or end. New routes: `POST /work-orders/draft` and `POST /work-orders/:id/revise`.
+   - Migration `009`: `agent_run` makes a repeated save return the same draft, and the role `fieldops_ai` can reach the manuals and its own schema `agent`, but not users or work orders.
+   - The full chain was run on a temporary copy of the database, with the AI service restarted during the pause: draft, reject, revise, submit, approve. The agent's token was not in the saved state, and the state was gone after approval.
+   - Reading the drafts found what the first checks missed: hands-on work without a lockout step. The manual's lockout and isolation warnings are now always sent along, and the eval requires lockout.
+   - `gemini-flash-lite-latest` failed both repeats, and one draft told people to unlock the power. `gemini-3.5-flash-lite` had lockout in every draft it wrote.
+   - Final draft eval: 6/6, with one case repeated because Gemini was unavailable. 37 API, 31 AI-service and 9 MCP tests pass. Search ranking was run, and one chat question answered; the full chat evals were not, because its prompt, search and models did not change.
 
 ## Decisions
 
@@ -78,10 +84,15 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 | 25 Dec 2026 | NestJS checks each quote against the manual again | The server does not have to trust the agent or the browser |
 | 25 Dec 2026 | The MCP server has its own Python environment | It will be its own container, and its packages stay apart from the AI service |
 | 25 Dec 2026 | The MCP tools leave out names and email addresses | The agent does not need them, and what it reads goes to Gemini |
+| 25 Dec 2026 | The agent reads the decision from NestJS after each pause; nobody tells it | A false "approved" message to the agent then has no effect |
+| 25 Dec 2026 | A rejection does not wake the agent; the technician asks for a revision | They may prefer to edit it themselves, and it saves Gemini calls |
+| 25 Dec 2026 | Drafts use their own model list, without the smallest model | No draft is better than an unsafe one |
 
 ## Known issues
 
-- `create_draft` makes a new draft on every call. In 4c, a repeated agent step must not leave a second one.
+- Read every draft before submitting it. Steps can be in the wrong order, for example vibration readings after the lockout although the pump must run for them.
+- Drafting fails with a message when both draft models are unavailable. This happened once in the final eval.
+- The agent refuses equipment that the manual is not for, but only because the prompt says so. Link manuals to equipment types when there are more manuals.
 - Trace files hold every question and reply, and are never deleted automatically. Decide how long to keep them before the app leaves localhost.
 - Similar part numbers can be mixed up: with 10 passages, 3-904-9 was answered from the row of 1-904-9 in 4 of 9 tries. With 8 it was right 5 of 5 times, but check the number in the cited row.
 - The page number of a table or warning is right, but a cited table row is shown with " | " between cells, and merged cells are repeated. It is not the printed layout.
@@ -100,7 +111,7 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 - When Gemini is overloaded, an answer or an error can take over 20 seconds.
 - Login has no limit on repeated attempts. Add one before the app leaves localhost.
 - A token lasts one hour and carries the role, so a role change takes effect at the next login.
-- The AI service still logs in to the database as `postgres`, which can switch triggers off. Give it a restricted login in 4c.
+- An older `services/ai-engine/.env` may still log in as `postgres`, which can switch the approval triggers off. Use the login from `.env.example`.
 - The quote check exists twice, in `ask.py` and in `apps/api/src/work-orders/citations.ts`. Change both together.
 - Work orders cannot be deleted or cancelled through the API. An approved one and its history cannot be removed at all.
 

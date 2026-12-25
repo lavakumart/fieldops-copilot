@@ -61,6 +61,17 @@ export class CreateWorkOrderDto {
   citations: CitationDto[];
 }
 
+export class DraftDto {
+  @IsString()
+  @MaxLength(50)
+  equipment: string;
+
+  @IsString()
+  @MaxLength(1000)
+  @Matches(/\S/, { message: 'Describe the problem.' })
+  problem: string;
+}
+
 /** Every change names the version the user was looking at. */
 export class VersionDto {
   @IsInt()
@@ -138,6 +149,20 @@ export class WorkOrdersController {
   @Post()
   create(@CurrentUser() user: TokenPayload, @Body() body: CreateWorkOrderDto) {
     return this.workOrders.create(user, body);
+  }
+
+  /** Asks the agent for a draft. The answer holds the work order, or a message saying why there is none. */
+  @Roles('technician')
+  @Post('draft')
+  draft(@CurrentUser() user: TokenPayload, @Body() body: DraftDto) {
+    return this.workOrders.draft(user.sub, body.equipment, body.problem.trim());
+  }
+
+  /** Asks the agent to revise its rejected draft, using the supervisor's reason. */
+  @Post(':id/revise')
+  @HttpCode(200)
+  revise(@CurrentUser() user: TokenPayload, @Param('id') id: string, @Body() body: VersionDto) {
+    return this.workOrders.revise(user.sub, id, body.version);
   }
 
   @AgentAllowed()
