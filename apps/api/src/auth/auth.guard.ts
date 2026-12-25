@@ -1,6 +1,7 @@
 import {
   type CanActivate,
   type ExecutionContext,
+  createParamDecorator,
   ForbiddenException,
   Injectable,
   SetMetadata,
@@ -12,6 +13,12 @@ import type { Request } from 'express';
 
 export type Role = 'technician' | 'supervisor';
 export type TokenPayload = { sub: string; role: Role };
+
+/** The signed-in user, from the token. */
+export const CurrentUser = createParamDecorator(
+  (_: unknown, context: ExecutionContext) =>
+    context.switchToHttp().getRequest<Request & { user: TokenPayload }>().user,
+);
 
 const PUBLIC = 'public';
 const ROLES = 'roles';

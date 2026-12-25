@@ -41,6 +41,9 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 12. **Phase 3e: tracing.** Every question leaves one record in `services/ai-engine/traces`: passages found, time per step, each model tried with its raw reply, tokens and outcome. `tracing.py` lists them or shows one.
    - Checked with live questions: answered, not covered, a fallback after a Gemini 503, and a caller who left early. Embedding took about 0.5 s and the search under 0.1 s; most of the time is Gemini writing.
    - 19 Python tests pass. Search ranking was run, but not the full evals: prompt, search and models did not change, and the free quota is limited.
+13. **Phase 4a: work orders and approval.** Agreed the phase 4 plan (steps in the roadmap). Added migration `007` and the NestJS routes: `GET /equipment`, and under `/work-orders`: list, read, create, edit, submit, approve, reject.
+   - Every change names the version the user saw; an outdated one gets 409. Each change adds a history record with who, when, their role and the content at that moment.
+   - 33 API tests pass. The full flow was also run on a temporary copy of the database with real manual quotes, so the local database has no test work orders.
 
 ## Decisions
 
@@ -66,6 +69,9 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 | 25 Dec 2026 | Tables and warnings are extra passages found by keyword only | No embedding cost, and they do not push normal passages out |
 | 25 Dec 2026 | Send 8 passages, no reranker | Same answers as a local reranker without its model, packages and half a second. With 10 passages, similar table rows were mixed up more often |
 | 25 Dec 2026 | Traces are local JSON lines files, no tracing service | Free, no new package, still written when the database is down, and questions stay on this computer |
+| 25 Dec 2026 | Approval rules are checked in NestJS and again by database triggers | A mistake in one place, or other code writing to the table, still cannot approve a work order |
+| 25 Dec 2026 | Work-order routes read the role from the database, not the token | A token keeps an old role for up to an hour |
+| 25 Dec 2026 | NestJS checks each quote against the manual again | The server does not have to trust the agent or the browser |
 
 ## Known issues
 
@@ -87,9 +93,11 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 - When Gemini is overloaded, an answer or an error can take over 20 seconds.
 - Login has no limit on repeated attempts. Add one before the app leaves localhost.
 - A token lasts one hour and carries the role, so a role change takes effect at the next login.
-- The database checks that an approved work order names an approver, not that the approver is a supervisor. Decide this in phase 4.
+- The AI service still logs in to the database as `postgres`, which can switch triggers off. Give it a restricted login in 4c.
+- The quote check exists twice, in `ask.py` and in `apps/api/src/work-orders/citations.ts`. Change both together.
+- Work orders cannot be deleted or cancelled through the API. An approved one and its history cannot be removed at all.
 
 ## Open questions
 
 - Answered: the live Figma file has all four screens, including Work order review and Documents. The Word document shows only two.
-- The guide's API has no way to submit a draft, list work orders, or let a technician revise a rejected one (`PATCH` is supervisor only).
+- Answered in phase 4a (see the states in the roadmap): the guide's API has no way to submit a draft, list work orders, or let a technician revise a rejected one (`PATCH` is supervisor only).
