@@ -1,10 +1,13 @@
 'use client';
 
+import Link from 'next/link';
 import { type SubmitEvent, useEffect, useRef, useState } from 'react';
-import { ApiError, ask } from '@/lib/api';
+import { ApiError, ask, draftWorkOrder } from '@/lib/api';
 import type { Citation } from '@/lib/events';
-import type { Session } from '@/lib/session';
 import { AnswerText, Marker } from './answer-text';
+import type { PageProps } from './signed-in';
+
+const EQUIPMENT = 'P-101'; // there is no equipment choice in the chat yet
 
 type Turn = {
   question: string;
@@ -14,14 +17,16 @@ type Turn = {
   covered: boolean;
   status: 'writing' | 'done' | 'failed';
   error?: string;
+  draft?: { status: 'writing' } | { status: 'saved'; id: string } | { status: 'none'; message: string };
 };
 
-export function Chat({ session, onExpired }: { session: Session; onExpired: () => void }) {
+export function Chat({ session, onExpired }: PageProps) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [source, setSource] = useState<Citation | null>(null);
   const request = useRef<AbortController | null>(null);
   const thread = useRef<HTMLDivElement>(null);
-  const busy = turns.at(-1)?.status === 'writing';
+  // Also while a draft is written, because its result belongs to the last question.
+  const busy = turns.at(-1)?.status === 'writing' || turns.at(-1)?.draft?.status === 'writing';
 
   useEffect(() => () => request.current?.abort(), []);
   // Show the new question at the top, so the answer is read from its start: safety warnings come first.
@@ -70,9 +75,30 @@ export function Chat({ session, onExpired }: { session: Session; onExpired: () =
     }
   }
 
+  const last = turns.at(-1);
+  const canDraft = session.role === 'technician' && last?.status === 'done' && last.covered;
+
+  async function draft() {
+    if (!last) return;
+    update(() => ({ draft: { status: 'writing' } }));
+    try {
+      const { workOrder, message } = await draftWorkOrder(EQUIPMENT, last.question, session.token);
+      update(() => ({
+        draft: workOrder
+          ? { status: 'saved', id: workOrder.id }
+          : { status: 'none', message: message ?? 'The copilot made no draft.' },
+      }));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) return onExpired();
+      update(() => ({
+        draft: { status: 'none', message: e instanceof ApiError ? e.message : 'Something went wrong. Try again.' },
+      }));
+    }
+  }
+
   return (
     <main className="main">
-      <h1>Pump P-101</h1>
+      <h1>Pump {EQUIPMENT}</h1>
       <div className="columns">
         <div className="thread" ref={thread}>
           {turns.length === 0 && (
@@ -85,9 +111,19 @@ export function Chat({ session, onExpired }: { session: Session; onExpired: () =
           {turns.map((turn, i) => (
             <TurnCards key={i} turn={turn} role={session.role} source={source} onSelect={setSource} />
           ))}
-          {turns.length > 0 && (
-            <button className="button" disabled title="Not available yet">Draft work order</button>
+          {last?.draft?.status === 'saved' ? (
+            <p role="status">
+              Draft saved. <Link href={`/work-orders/${last.draft.id}`}>Check and submit work order {last.draft.id}</Link>
+            </p>
+          ) : (
+            last && session.role === 'technician' && (
+              <button className="button" disabled={!canDraft || busy} onClick={draft}>Draft work order</button>
+            )
           )}
+          {last?.draft?.status === 'writing' && (
+            <p className="status" role="status">The copilot is writing a draft from the manual. This can take a minute…</p>
+          )}
+          {last?.draft?.status === 'none' && <p className="error" role="alert">{last.draft.message}</p>}
           <form onSubmit={submit}>
             <label className="field">
               Ask a question

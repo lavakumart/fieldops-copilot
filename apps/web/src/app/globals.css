@@ -1,4 +1,4 @@
-/* Values from the Figma file "Maintenance Copilot", frames 1 Login and 2 Copilot chat. */
+/* Values from the Figma file "Maintenance Copilot", frames 1 Login, 2 Copilot chat and 3 Work order review. */
 :root {
   color-scheme: light;
   --page: #f5f7fa;
@@ -7,10 +7,12 @@
   --text: #1f2933;
   --muted: #52606d;
   --accent: #1d4ed8;
+  --waiting: #b45309;
   --sidebar: #102a43;
   --sidebar-active: #334e68;
   /* Not in the design */
   --error: #b42318;
+  --done: #1d7a4a;
   --mark: #fef3c7;
 }
 
@@ -48,7 +50,9 @@ h2 {
 }
 
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
 }
 
@@ -68,6 +72,12 @@ input {
   cursor: pointer;
 }
 
+.button.secondary {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+}
+
 .button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -80,7 +90,7 @@ input {
   font-size: 12px;
 }
 
-.field input {
+.field :is(input, select, textarea) {
   width: 100%;
   padding: 12px;
   border: 1px solid var(--line);
@@ -89,6 +99,17 @@ input {
   color: var(--text);
   font-size: 14px;
   line-height: 17px;
+}
+
+.field textarea {
+  min-height: 43px;
+  field-sizing: content; /* grows with the text */
+  resize: vertical;
+}
+
+.field :is(select:disabled, textarea:read-only) {
+  background: var(--page);
+  opacity: 1;
 }
 
 .field input::placeholder {
@@ -284,6 +305,43 @@ input {
 
 .status {
   font-style: italic;
+}
+
+/* Work orders */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.order {
+  color: inherit;
+  text-decoration: none;
+}
+
+.order:hover {
+  border-color: var(--accent);
+}
+
+.state.pending_approval {
+  color: var(--waiting);
+}
+
+.state.approved {
+  color: var(--done);
+}
+
+.state.rejected {
+  color: var(--error);
+}
+
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
 }
 
 /* Tablet: the source stays at the bottom of the screen while the answer scrolls. */

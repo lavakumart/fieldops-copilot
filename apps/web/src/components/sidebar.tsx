@@ -1,12 +1,15 @@
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import type { Session } from '@/lib/session';
 
 export function Sidebar({ role, onSignOut }: { role: Session['role']; onSignOut: () => void }) {
+  const path = usePathname();
   return (
     <aside className="sidebar">
       <p className="brand">FieldOps Copilot</p>
       <nav>
-        <a href="/" aria-current="page">Copilot chat</a>
-        <span aria-disabled="true" title="Not available yet">Work orders</span>
+        <Link href="/" aria-current={path === '/' ? 'page' : undefined}>Copilot chat</Link>
+        <Link href="/work-orders" aria-current={path.startsWith('/work-orders') ? 'page' : undefined}>Work orders</Link>
         <span aria-disabled="true" title="Not available yet">Documents</span>
       </nav>
       <div className="account">

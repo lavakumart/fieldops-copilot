@@ -28,13 +28,13 @@ flowchart TD
 | Cited answer as JSON | Works: every quote is checked against the retrieved pages | None for phase 1 |
 | Eval set | 48 questions plus 12 search-only ones, `evals/run.py` | Grow it when a new fault shows up |
 | NestJS API, login, roles | Login and role guard work; work-order routes with approval | None for phase 4a |
-| Next.js screens | Login and chat | Work orders, documents |
+| Next.js screens | Login, chat, work-order list and review | Documents |
 | Streaming | Works: `POST /chat` relays SSE from the AI service | None for phase 2 |
 | Hybrid search, reranking | Vector and keyword search combined, plus tables and boxed warnings by keyword. A reranker was tested and not needed | Test a reranker again when there are more manuals |
 | Tracing | Works: one local record per question, read with `tracing.py` | None for phase 3 |
-| Approvals | Works in the API and the database: draft, submit, approve or reject, with history | Screens (4d) |
+| Approvals | Works in the API and the database: draft, submit, approve or reject, with history, on screen too | None for phase 4d |
 | MCP server | Works: create a draft, revise one, read one | None for phase 4b |
-| Agent | Works through the API: drafts from the manual, pauses, revises after a rejection, ends after approval | Button and screens (4d) |
+| Agent | Works through the API: drafts from the manual, pauses, revises after a rejection, ends after approval. Started from the chat | None for phase 4d |
 | Deployment | Database container only | Containers for every service |
 
 ## The right way to build it
@@ -124,8 +124,8 @@ Steps, each on its own branch:
 | 4a | Migration `007`, work-order routes in NestJS, approval tests | Done 25 December 2026 |
 | 4b | MCP server in `services/mcp-server`: create a draft, revise a draft, read a work order. No submit or approve tool. It calls NestJS with a short-lived token that works only on those three actions | Done 25 December 2026 |
 | 4c | LangGraph agent: search, draft, check quotes, save through MCP, pause for the decision. State kept in Postgres. Give the AI service a database login without access to users and work orders. Small draft eval set | Done 25 December 2026 |
-| 4d | Work-order list and review screens, and a working "Draft work order" button. A draft can take over 30 seconds when Gemini is busy: raise the proxy time limit in `next.config.ts` | Next |
-| 4e | Full browser test as technician and supervisor | |
+| 4d | Work-order list and review screens, and a working "Draft work order" button. A draft can take over 30 seconds when Gemini is busy: raise the proxy time limit in `next.config.ts` | Done 25 December 2026 |
+| 4e | Full browser test as technician and supervisor. The main path was already run in 4d; left: expired login, a busy Gemini, a problem the manual does not cover, a supervisor's own edits | Next |
 
 Work-order states, enforced by NestJS. Database triggers repeat the approval rules and the allowed state changes, but not who may edit or the quote check:
 
