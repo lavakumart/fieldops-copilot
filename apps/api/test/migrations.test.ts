@@ -44,13 +44,12 @@ test('migrations and seed can run again', async () => {
   expect(await query(url, 'SELECT count(*)::int FROM users')).toEqual([{ count: 2 }]);
 });
 
-test('the database refuses an approved work order without an approver', async () => {
-  const insert = `INSERT INTO work_orders (equipment_id, task, status, created_by, approved_by, approved_at)
-    SELECT e.id, 'Check seal', 'approved', t.id, $1::bigint, now()
+test('a new work order must be a draft', async () => {
+  const insert = `INSERT INTO work_orders (equipment_id, task, status, created_by)
+    SELECT e.id, 'Check seal', $1, t.id
     FROM equipment e, users t WHERE e.tag = 'P-101' AND t.role = 'technician'`;
-  await expect(query(url, insert, [null])).rejects.toThrow('work_orders_approval_recorded');
-  const [supervisor] = await query(url, "SELECT id FROM users WHERE role = 'supervisor'");
-  await query(url, insert, [supervisor.id]);
+  await expect(query(url, insert, ['approved'])).rejects.toThrow('must be a draft');
+  await query(url, insert, ['draft']);
 });
 
 test('seed refuses a database on another computer', async () => {
