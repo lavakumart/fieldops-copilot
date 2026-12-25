@@ -38,6 +38,9 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
    - Tested two free local models (MiniLM and Jina turbo, 0.4 to 0.6 s per question). Jina was better: right page in the top 5 for 52/55 questions, from 48/55.
    - Answers did not gain from it. On the 4 hardest questions, 4 tries each, Jina with 7 passages and plain search with 8 both scored 15/16. With 5 plain passages, 3 of those 4 failed every time.
    - Full set with 8 passages: page cited 43/43, expected fact 43/43, refusals 5/5. Average 4.5 s, with Gemini overloaded twice.
+12. **Phase 3e: tracing.** Every question leaves one record in `services/ai-engine/traces`: passages found, time per step, each model tried with its raw reply, tokens and outcome. `tracing.py` lists them or shows one.
+   - Checked with live questions: answered, not covered, a fallback after a Gemini 503, and a caller who left early. Embedding took about 0.5 s and the search under 0.1 s; most of the time is Gemini writing.
+   - 19 Python tests pass. Search ranking was run, but not the full evals: prompt, search and models did not change, and the free quota is limited.
 
 ## Decisions
 
@@ -62,9 +65,11 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 | 25 Dec 2026 | `pdfplumber` for tables, next to `pypdf` for text | Free and local; it reads merged cells and empty columns, which plain text loses |
 | 25 Dec 2026 | Tables and warnings are extra passages found by keyword only | No embedding cost, and they do not push normal passages out |
 | 25 Dec 2026 | Send 8 passages, no reranker | Same answers as a local reranker without its model, packages and half a second. With 10 passages, similar table rows were mixed up more often |
+| 25 Dec 2026 | Traces are local JSON lines files, no tracing service | Free, no new package, still written when the database is down, and questions stay on this computer |
 
 ## Known issues
 
+- Trace files hold every question and reply, and are never deleted automatically. Decide how long to keep them before the app leaves localhost.
 - Similar part numbers can be mixed up: with 10 passages, 3-904-9 was answered from the row of 1-904-9 in 4 of 9 tries. With 8 it was right 5 of 5 times, but check the number in the cited row.
 - The page number of a table or warning is right, but a cited table row is shown with " | " between cells, and merged cells are repeated. It is not the printed layout.
 - For 3 questions in other words the right page is only 6th or 7th of the 8 passages sent, so do not send fewer. With more manuals this gets tighter: measure again and reconsider a reranker.
