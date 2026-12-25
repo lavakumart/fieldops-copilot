@@ -44,6 +44,10 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 13. **Phase 4a: work orders and approval.** Agreed the phase 4 plan (steps in the roadmap). Added migration `007` and the NestJS routes: `GET /equipment`, and under `/work-orders`: list, read, create, edit, submit, approve, reject.
    - Every change names the version the user saw; an outdated one gets 409. Each change adds a history record with who, when, their role and the content at that moment.
    - 33 API tests pass. The full flow was also run on a temporary copy of the database with real manual quotes, so the local database has no test work orders.
+14. **Phase 4b: MCP server.** `services/mcp-server` has three tools: `create_draft`, `revise_draft`, `get_work_order`. It passes the caller's token to NestJS and has no database access.
+   - NestJS can make a 5-minute agent token (`agentToken()` in `auth.service.ts`). It creates a draft, or reads and revises one named work order. All other routes refuse it.
+   - Migration `008`: the history shows what the agent did, and keeps the reasoning and sources of each version.
+   - 34 API tests and 9 MCP tests pass. The chain from MCP client to NestJS was also run on a temporary copy of the database, with a real manual quote, an invented one, an outdated version and a false token.
 
 ## Decisions
 
@@ -72,9 +76,12 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 | 25 Dec 2026 | Approval rules are checked in NestJS and again by database triggers | A mistake in one place, or other code writing to the table, still cannot approve a work order |
 | 25 Dec 2026 | Work-order routes read the role from the database, not the token | A token keeps an old role for up to an hour |
 | 25 Dec 2026 | NestJS checks each quote against the manual again | The server does not have to trust the agent or the browser |
+| 25 Dec 2026 | The MCP server has its own Python environment | It will be its own container, and its packages stay apart from the AI service |
+| 25 Dec 2026 | The MCP tools leave out names and email addresses | The agent does not need them, and what it reads goes to Gemini |
 
 ## Known issues
 
+- `create_draft` makes a new draft on every call. In 4c, a repeated agent step must not leave a second one.
 - Trace files hold every question and reply, and are never deleted automatically. Decide how long to keep them before the app leaves localhost.
 - Similar part numbers can be mixed up: with 10 passages, 3-904-9 was answered from the row of 1-904-9 in 4 of 9 tries. With 8 it was right 5 of 5 times, but check the number in the cited row.
 - The page number of a table or warning is right, but a cited table row is shown with " | " between cells, and merged cells are repeated. It is not the printed layout.

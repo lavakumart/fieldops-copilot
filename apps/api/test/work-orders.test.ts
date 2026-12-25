@@ -6,6 +6,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { migrate } from '../scripts/migrate.ts';
 import { seed } from '../scripts/seed.ts';
 import { AppModule } from '../src/app.module.js';
+import { AuthService } from '../src/auth/auth.service.js';
 import { quoted } from '../src/work-orders/citations.js';
 import { createTestDatabase, dropTestDatabase, query } from './database.ts';
 
@@ -208,6 +209,48 @@ test('work orders and equipment need a token', async () => {
   expect((await as('technician').get('/equipment').expect(200)).body).toContainEqual({
     tag: 'P-101', type: 'Centrifugal pump', location: 'Pump house A',
   });
+});
+
+test('the agent token creates, reads and revises one draft, and nothing else', async () => {
+  const agent = (name: Name, workOrder?: string) => app.get(AuthService, { strict: false }).agentToken(ids[name], workOrder);
+  const creator = await agent('technician');
+  const { body: made } = await call('post', '/work-orders', creator, DRAFT).expect(201);
+  expect(made).toMatchObject({ status: 'draft', createdBy: 'technician@fieldops.example' });
+  const path = `/work-orders/${made.id}`;
+  await call('get', path, creator).expect(403); // this token is for creating only
+  await call('post', '/work-orders', await agent('supervisor'), DRAFT).expect(403);
+
+  const token = await agent('technician', made.id);
+  await call('get', path, token).expect(200);
+  const citations = [{ file: 'pump.pdf', page: 29, quote: 'Tighten the foundation bolts' }];
+  const { body } = await call('patch', path, token, { version: 1, rationale: 'Loose bolts [1]', citations }).expect(200);
+  expect(body).toMatchObject({ version: 2, rationale: 'Loose bolts [1]', citations: [{ number: 1, ...citations[0] }] });
+  expect(body.history.map((h: { viaAgent: boolean }) => h.viaAgent)).toEqual([true, true]);
+  await call('patch', path, token, { version: 2, citations: [{ ...citations[0], page: 28 }] }).expect(400);
+
+  const other = await draft();
+  await call('get', other.path, token).expect(403);
+  await call('patch', other.path, token, { version: 1, task: 'x' }).expect(403);
+  for (const route of ['/work-orders', '/equipment']) await call('get', route, token).expect(403);
+  await call('post', '/work-orders', token, DRAFT).expect(403);
+  await call('post', '/chat', token, { question: 'x' }).expect(403);
+  await call('post', `${path}/submit`, token, { version: 2 }).expect(403);
+
+  await as('technician').post(`${path}/submit`, { version: 2 }).expect(200);
+  await call('patch', path, token, { version: 3, task: 'x' }).expect(409);
+  // Not even for someone who is now a supervisor, or with a token that claims it.
+  await query(url, "UPDATE users SET role = 'supervisor' WHERE id = $1", [ids.technician]);
+  try {
+    await call('patch', path, token, { version: 3, task: 'x' }).expect(409);
+  } finally {
+    await query(url, "UPDATE users SET role = 'technician' WHERE id = $1", [ids.technician]);
+  }
+  const forged = app.get(JwtService, { strict: false }).sign({ sub: ids.supervisor, role: 'supervisor', agent: true, workOrder: made.id });
+  await call('post', `${path}/approve`, forged, { version: 3 }).expect(403);
+  await call('post', `${path}/reject`, forged, { version: 3, reason: 'x' }).expect(403);
+  const { body: final } = await as('technician').get(path).expect(200);
+  expect(final).toMatchObject({ status: 'pending_approval', version: 3 });
+  expect(final.history[2].viaAgent).toBe(false);
 });
 
 test('the database itself refuses what the API refuses', async () => {

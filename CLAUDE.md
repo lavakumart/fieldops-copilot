@@ -4,15 +4,16 @@ Cited answers from equipment manuals, plus work orders that a supervisor approve
 
 - Plan, status and prompts: `docs/ROADMAP.md`. History and decisions: `docs/PROJECT_LOG.md`. Read only the section you need.
 - Current phase: 4 (see the roadmap).
-- Layout: `services/ai-engine` (Python, FastAPI), `apps/api` (NestJS: login, roles, chat relay, SQL migrations), `apps/web` (Next.js: login and chat), `services/mcp-server` (empty), `infra/compose` (Postgres + pgvector, host port 5433).
+- Layout: `services/ai-engine` (Python, FastAPI), `apps/api` (NestJS: login, roles, chat relay, SQL migrations), `apps/web` (Next.js: login and chat), `services/mcp-server` (Python: work-order tools for the agent, calls NestJS), `infra/compose` (Postgres + pgvector, host port 5433).
 - Python: `services/ai-engine/.venv/Scripts/python.exe`. Run: `-m uvicorn server:app --port 8000` from `services/ai-engine`.
 - Checks, from `services/ai-engine`: `-m unittest` (offline), `evals/run.py` (2-3 minutes, uses Gemini; `--retry` reruns only questions that ended in an error), `evals/run.py --search` (search ranking only, seconds). Run both after changing search, prompts or models.
 - Traces, from `services/ai-engine`: `tracing.py` lists the last 20 questions with times and outcome, `tracing.py <id>` shows one in full. Look there first when an answer is slow or wrong.
 - API, from `apps/api`: `npm run start:dev` (port 3000), `npm test` (needs the database container; uses its own test databases), `npm run typecheck`.
+- MCP server, from `services/mcp-server`, with its own `.venv`: `-m uvicorn server:app --port 8001`, tests `-m unittest` (offline). It has no submit or approve tool, on purpose.
 - Web, from `apps/web`: `npm run dev` (port 3001), `npm test`, `npm run typecheck`. It passes `/api/*` to NestJS. Colours and sizes come from Figma file `qIlMPt6nYoblRzlR8Koi9s`.
 - Chat stream (SSE): `POST /chat` in NestJS relays `/api/ask/stream`. The events are described in `ask_stream()` in `services/ai-engine/ask.py`.
 - Schema changes: add a new numbered file in `apps/api/migrations`, never edit an applied one. Then `npm run db:migrate`.
-- Routes need a token by default; use `@Public()` or `@Roles('supervisor')` from `src/auth/auth.guard.ts`.
+- Routes need a token by default; use `@Public()`, `@Roles('supervisor')` or `@AgentAllowed()` (opens a route to the agent's token) from `src/auth/auth.guard.ts`.
 - Gemini free tier: 100 embeddings a minute. Do not re-ingest manuals unless chunking or the embedding model changed; `ingest.py --extracts` refreshes only tables and warnings, without Gemini. The free tier also seems to have a daily limit on answers: avoid repeating full evals.
 
 Rules

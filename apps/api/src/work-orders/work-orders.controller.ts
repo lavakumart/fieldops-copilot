@@ -13,7 +13,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { CurrentUser, Roles, type TokenPayload } from '../auth/auth.guard.js';
+import { AgentAllowed, CurrentUser, Roles, type TokenPayload } from '../auth/auth.guard.js';
 import { WorkOrdersService } from './work-orders.service.js';
 
 const PRIORITIES = ['low', 'medium', 'high'] as const;
@@ -83,6 +83,21 @@ export class EditWorkOrderDto extends VersionDto {
   @IsOptional()
   @IsIn(PRIORITIES)
   priority?: Priority;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(4000)
+  @Matches(/\S/, { message: 'Say why the work is needed.' })
+  rationale?: string;
+
+  /** Replaces all citations. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1, { message: 'A work order needs at least one source from the manuals.' })
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => CitationDto)
+  citations?: CitationDto[];
 }
 
 export class RejectWorkOrderDto extends VersionDto {
@@ -112,20 +127,23 @@ export class WorkOrdersController {
     return this.workOrders.list(user.sub);
   }
 
+  @AgentAllowed()
   @Get(':id')
   get(@CurrentUser() user: TokenPayload, @Param('id') id: string) {
     return this.workOrders.get(user.sub, id);
   }
 
+  @AgentAllowed()
   @Roles('technician')
   @Post()
   create(@CurrentUser() user: TokenPayload, @Body() body: CreateWorkOrderDto) {
-    return this.workOrders.create(user.sub, body);
+    return this.workOrders.create(user, body);
   }
 
+  @AgentAllowed()
   @Patch(':id')
   edit(@CurrentUser() user: TokenPayload, @Param('id') id: string, @Body() body: EditWorkOrderDto) {
-    return this.workOrders.edit(user.sub, id, body);
+    return this.workOrders.edit(user, id, body);
   }
 
   @Post(':id/submit')

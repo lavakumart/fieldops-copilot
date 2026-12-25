@@ -20,7 +20,12 @@ Plan and status: [docs/ROADMAP.md](docs/ROADMAP.md). History: [docs/PROJECT_LOG.
    3. `.venv\Scripts\python.exe -m pip install -r requirements.txt`
    4. Copy `.env.example` to `.env` and add your Gemini API key.
    5. Load a manual: `.venv\Scripts\python.exe ingest.py ../../data/pump-manual.pdf`
-4. Set up the web app: in `apps/web`, run `npm install`.
+4. Set up the MCP server (not used by the app yet):
+   1. `cd services/mcp-server`
+   2. `python -m venv .venv`
+   3. `.venv\Scripts\python.exe -m pip install -r requirements.txt`
+   4. `cd ../..`
+5. Set up the web app: in `apps/web`, run `npm install`.
 
 If you already loaded a manual before the migrations existed, step 2 links it. You do not need to load it again.
 
@@ -31,6 +36,7 @@ Start the database (step 1 above) if it is not running. Then use one terminal fo
 1. AI service, from `services/ai-engine`: `.venv\Scripts\python.exe -m uvicorn server:app --port 8000`
 2. API, from `apps/api`: `npm run start:dev` (port 3000)
 3. Web app, from `apps/web`: `npm run dev` (port 3001)
+4. MCP server, from `services/mcp-server` (not used by the app yet): `.venv\Scripts\python.exe -m uvicorn server:app --port 8001`
 
 Open http://localhost:3001 and sign in with a login from `apps/api/scripts/seed.ts`.
 
@@ -38,4 +44,5 @@ Open http://localhost:3001 and sign in with a login from `apps/api/scripts/seed.
 
 - `apps/api`: `npm test` (the database must be running; tests use their own databases)
 - `apps/web`: `npm test`
+- `services/mcp-server`: `.venv\Scripts\python.exe -m unittest`
 - `services/ai-engine`: `.venv\Scripts\python.exe -m unittest` and `.venv\Scripts\python.exe evals/run.py`
