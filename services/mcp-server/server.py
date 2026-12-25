@@ -11,7 +11,10 @@ from typing import Annotated, Any, Literal
 import httpx2
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import BaseModel, Field
+from starlette.requests import Request
+from starlette.responses import JSONResponse
 
 API_URL = os.getenv("API_URL", "").strip() or "http://127.0.0.1:3000"
 UNAVAILABLE = "The work-order service is not available. Try again in a minute."
@@ -105,5 +108,21 @@ async def get_work_order(ctx: Context, work_order_id: WorkOrderId) -> WorkOrder:
     return await call(ctx, "GET", f"/work-orders/{work_order_id}")
 
 
+@mcp.custom_route("/health", methods=["GET"])
+async def health(request: Request) -> JSONResponse:
+    """For container health checks: only says that this server runs. It keeps nothing and has no database."""
+    return JSONResponse({"status": "ok"})
+
+
+def allowed_hosts(extra: str) -> TransportSecuritySettings:
+    """The names callers may use for this server, so a web page cannot reach it under a name of its own.
+    MCP_ALLOWED_HOSTS adds names, separated by commas, for example mcp-server in a container."""
+    names = ["127.0.0.1", "localhost", "[::1]", *(name.strip() for name in extra.split(",") if name.strip())]
+    return TransportSecuritySettings(
+        allowed_hosts=[f"{name}:*" for name in names],
+        allowed_origins=["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*"])
+
+
 # Stateless: every request brings its own token, so no session can be reused with another one.
-app = mcp.streamable_http_app(stateless_http=True, json_response=True)
+app = mcp.streamable_http_app(stateless_http=True, json_response=True,
+                              transport_security=allowed_hosts(os.getenv("MCP_ALLOWED_HOSTS", "")))

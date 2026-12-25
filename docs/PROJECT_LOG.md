@@ -65,6 +65,9 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
    - The oil-change draft refilled the oil without putting the drain plug back, because the procedure continues on page 45. Drafts now also get the start of the next page when a procedure runs on.
    - An expired login led to the login page without a reason. It now says so.
    - Draft eval with the final prompt: all 7 cases right, vibration 4 of 4, one case repeated because Gemini was unavailable. The oil-change case now also accepts pages 44 and 45, where the procedure is, and requires the plug to go back before filling. Tests: 34 AI-service, 5 web.
+18. **Phase 5a: services ready for containers.** New settings `HOST` (API) and `MCP_ALLOWED_HOSTS` (MCP server); without them both work as before. New health checks: `GET /health` on the API, which fails until the tables exist, and on the MCP server.
+   - `npm run db:setup` runs the migrations and sets the passwords of both users and `fieldops_ai` from the environment. It refuses missing, short, repeated and public passwords before it changes anything.
+   - Run on a temporary copy of the database: the new passwords work, the public one is refused, and `fieldops_ai` cannot read users. 40 API, 34 AI-service, 10 MCP and 5 web tests pass. No Gemini calls.
 
 ## Decisions
 
@@ -100,6 +103,8 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 | 25 Dec 2026 | Drafts use their own model list, without the smallest model | No draft is better than an unsafe one |
 | 25 Dec 2026 | Approve, reject and submit are blocked while there are unsaved edits | The decision covers what is saved, so the screen must show the same |
 | 25 Dec 2026 | A draft that restores power or jogs the motor is refused in code, unless the problem is about starting or rotation | The same prompt gave safe and unsafe drafts on different runs, so a prompt alone is not enough |
+| 25 Dec 2026 | The containers get their own Compose file and database volume | The development database keeps port 5433 and its data, and the app publishes only the web port |
+| 25 Dec 2026 | The MCP server lists the names it may be called by, instead of dropping the check | The check stops a web page from reaching it under another name |
 
 ## Known issues
 

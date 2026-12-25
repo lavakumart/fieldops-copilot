@@ -12,6 +12,7 @@ Cited answers from equipment manuals, plus work orders that a supervisor approve
 - Traces, from `services/ai-engine`: `tracing.py` lists the last 20 questions with times and outcome, `tracing.py <id>` shows one in full. Look there first when an answer is slow or wrong.
 - API, from `apps/api`: `npm run start:dev` (port 3000), `npm test` (needs the database container; uses its own test databases), `npm run typecheck`.
 - MCP server, from `services/mcp-server`, with its own `.venv`: `-m uvicorn server:app --port 8001`, tests `-m unittest` (offline). It has no submit or approve tool, on purpose.
+- Containers: `HOST` (API) and `MCP_ALLOWED_HOSTS` (MCP server) open the services to other containers; health checks are `/health` on both and `/api/health` on the AI service. `npm run db:setup` is for containers (passwords from the environment); it changes the `fieldops_ai` password of the whole database server, so locally use `db:seed`.
 - Web, from `apps/web`: `npm run dev` (port 3001), `npm test`, `npm run typecheck`. It passes `/api/*` to NestJS. Colours and sizes come from Figma file `qIlMPt6nYoblRzlR8Koi9s`.
 - Chat stream (SSE): `POST /chat` in NestJS relays `/api/ask/stream`. The events are described in `ask_stream()` in `services/ai-engine/ask.py`.
 - Schema changes: add a new numbered file in `apps/api/migrations`, never edit an applied one. Then `npm run db:migrate`.
