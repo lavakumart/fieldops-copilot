@@ -26,11 +26,11 @@ flowchart TD
 |---|---|---|
 | Ingest a PDF | Works, one manual, linked to the `documents` table | 5 to 10 manuals, table extraction |
 | Cited answer as JSON | Works: every quote is checked against the retrieved pages | None for phase 1 |
-| Eval set | 30 questions plus 12 search-only ones, `evals/run.py` | Grow it when a new fault shows up |
+| Eval set | 48 questions plus 12 search-only ones, `evals/run.py` | Grow it when a new fault shows up |
 | NestJS API, login, roles | Login and role guard work; tables for users, equipment, documents and work orders exist | Work-order endpoints |
 | Next.js screens | Login and chat | Work orders, documents |
 | Streaming | Works: `POST /chat` relays SSE from the AI service | None for phase 2 |
-| Hybrid search, reranking | Vector and keyword search combined | Reranker |
+| Hybrid search, reranking | Vector and keyword search combined, plus tables and boxed warnings by keyword | Reranker |
 | Agent, MCP, approvals | Not started | All |
 | Deployment | Database container only | Containers for every service |
 
@@ -96,7 +96,7 @@ Done when: I can sign in as a technician and get a streamed, cited answer in the
 tested at desktop and tablet width. Update the roadmap and log.
 ```
 
-### Prompt 5: better retrieval ((a) and (b) done, (c) next)
+### Prompt 5: better retrieval ((a), (b) and (c) done, (d) next)
 
 ```text
 Phase 3. Improve search one change at a time: (a) grow the evals to 30 questions, (b) add Postgres keyword

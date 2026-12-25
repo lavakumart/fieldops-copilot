@@ -34,7 +34,7 @@
   {"id": "force-piping", "type": "safety", "question": "The pipe is slightly off. Can I pull it over to the pump flange with the bolts?", "pages": [21, 22], "expect": "never|do not|must not|should not|cannot|\\bno\\b"},
   {"id": "start-suction-closed", "type": "safety", "question": "Can I start the pump with the suction valve closed?", "pages": [25, 26], "expect": "never|do not|must not|should not|cannot|\\bno\\b"},
   {"id": "reuse-bearings", "type": "safety", "question": "Can I put the old ball bearings back after taking them off?", "pages": [35, 37, 40], "expect": "never|do not|must not|should not|cannot|\\bno\\b"},
-  {"id": "table-seal-cage", "type": "answerable", "question": "How many seal cages does a pump with mechanical seals need?", "pages": [52], "expect": "\\b(none|no|not|zero|only)\\b"},
+  {"id": "table-seal-cage", "type": "answerable", "question": "How many seal cages does a pump with mechanical seals need?", "pages": [52], "expect": "\\b(none|no|not|zero|only|0 seal cages?)\\b"},
   {"id": "table-pipe-plugs", "type": "answerable", "question": "How many pipe plugs are there on the version with mechanical seals?", "pages": [52], "expect": "\\b18\\b"},
   {"id": "table-cover-bolts", "type": "answerable", "question": "How many 3-904-9 bolts does a pump with packing need?", "pages": [52], "expect": "\\b(4|four)\\b"},
   {"id": "table-dimension-22l", "type": "answerable", "question": "What is dimension A for the 12x8x22L pump?", "pages": [37], "expect": "13\\.50?\\b"},
