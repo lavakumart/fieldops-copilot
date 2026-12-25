@@ -17,8 +17,10 @@ export type TokenPayload = {
   role: Role;
   /** Set on tokens for the agent, which acts for this user on @AgentAllowed() routes only. */
   agent?: true;
-  /** The one work order an agent token is for. Without it, the token can only create a draft. */
+  /** The one work order an agent token is for. */
   workOrder?: string;
+  /** Without a work order, the token can only create the one draft of this agent run. */
+  run?: string;
 };
 
 /** The signed-in user, from the token. */

@@ -1,0 +1,189 @@
+"""Offline tests for the drafting agent: a fake model, fake tools, and the state kept in memory."""
+import tempfile
+import unittest
+from contextlib import redirect_stderr
+from io import StringIO
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import httpx2
+from fastapi.testclient import TestClient
+from langgraph.checkpoint.memory import InMemorySaver
+
+import agent
+import server
+import tracing
+from ask import NOT_VERIFIED, AskError, Citation
+
+ROWS = [("m.pdf", 5, "Always disconnect and lock out power first."), ("m.pdf", 6, "Check the coupling alignment.")]
+PUMP = agent.Equipment(tag="P-101", type="Centrifugal pump")
+RUN = "0b0e7c1e-0000-4000-8000-000000000001"
+TOKEN = "Bearer secret-agent-token"
+
+
+def reply(covered=True, task="1. Lock out power.", quote="disconnect and lock out power", rationale="Safety first [1]."):
+    citations = [Citation(number=1, file="m.pdf", page=5, quote=quote)] if covered else []
+    return agent.Draft(covered=covered, task=task, priority="high", rationale=rationale, citations=citations)
+
+
+class AgentTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.saver = InMemorySaver()
+        self.replies, self.requests, self.calls = [], [], []
+        self.order, self.tool_failure = None, None
+        fake_client = SimpleNamespace(with_options=lambda **_: SimpleNamespace(
+            chat=SimpleNamespace(completions=SimpleNamespace(parse=self.parse))))
+        self.enterContext(redirect_stderr(StringIO()))
+        for target, name, value in ((tracing, "TRACE_DIR", Path(folder.name)), (agent, "client", fake_client),
+                                    (agent, "DRAFT_MODELS", ["a", "b"]), (agent, "use_tool", self.tool),
+                                    (agent, "retrieve", self.retrieve),
+                                    (agent, "search_extracts", lambda *_: [("m.pdf", 9, "Isolate the pump first.")]),
+                                    (agent, "_graph", agent.build(self.saver))):
+            self.enterContext(patch.object(target, name, value))
+
+    def retrieve(self, question, trace):
+        self.query = question
+        return ROWS
+
+    def parse(self, messages, **_):
+        self.requests.append(messages[1]["content"])
+        step = self.replies.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        return SimpleNamespace(usage=None, choices=[SimpleNamespace(message=SimpleNamespace(parsed=step))])
+
+    def tool(self, name, arguments, caller):
+        """Stands in for the MCP server and NestJS."""
+        self.calls.append(name)
+        self.assertEqual(caller.authorization, TOKEN)
+        if self.tool_failure:
+            raise self.tool_failure
+        if name == "create_draft":
+            self.order = {"id": "7", "version": 1, "status": "draft", "rejection_reason": None, **arguments}
+        elif name == "revise_draft":
+            self.assertEqual(arguments["version"], self.order["version"])
+            changes = {k: v for k, v in arguments.items() if k not in ("work_order_id", "version")}
+            self.order = self.order | changes | {"version": self.order["version"] + 1}
+        return dict(self.order)
+
+    def start(self):
+        return agent.start(RUN, PUMP, "It vibrates", TOKEN)
+
+    def resume(self):
+        return agent.resume(RUN, "7", PUMP, TOKEN)
+
+    def saved_steps(self):
+        return list(self.saver.list({"configurable": {"thread_id": RUN}}))
+
+    def next_step(self):
+        return agent._graph.get_state({"configurable": {"thread_id": RUN}}).next
+
+    def test_drafts_saves_and_pauses(self):
+        self.replies = [reply()]
+        self.assertIsNone(self.start())
+        self.assertEqual(self.calls, ["create_draft"])
+        self.assertEqual(self.order["citations"], [{"file": "m.pdf", "page": 5, "quote": "disconnect and lock out power"}])
+        self.assertEqual(self.next_step(), ("wait",))
+        self.assertIn("P-101, Centrifugal pump", self.requests[0])
+        self.assertIn("Isolate the pump first.", self.requests[0])  # the safety warnings are always there
+        self.assertEqual(tracing.load()[-1]["outcome"], "drafted")
+
+    def test_the_token_is_not_saved(self):
+        self.replies = [reply()]
+        self.start()
+        self.assertIn("It vibrates", repr(self.saved_steps()))
+        everything = repr(self.saved_steps()) + repr(dict(self.saver.storage)) + repr(self.saver.blobs) + repr(self.saver.writes)
+        self.assertNotIn("secret-agent-token", everything)
+
+    def test_revises_after_a_rejection_then_ends_after_approval(self):
+        self.replies = [reply(), reply(task="1. Lock out.\n2. Check the coupling.")]
+        self.start()
+        self.order |= {"status": "rejected", "rejection_reason": "Add the coupling", "version": 5, "task": "Edited by hand"}
+        self.assertIsNone(self.resume())
+        self.assertEqual(self.order["task"], "1. Lock out.\n2. Check the coupling.")
+        self.assertIn("Reason for the rejection: Add the coupling", self.requests[1])
+        self.assertIn("Edited by hand", self.requests[1])  # what a person changed is not lost
+        self.assertIn("Add the coupling", self.query)
+        self.assertEqual(self.next_step(), ("wait",))
+        self.order |= {"status": "approved"}
+        self.resume()
+        self.assertEqual(self.calls, ["create_draft", "get_work_order", "revise_draft", "get_work_order"])
+        self.assertEqual(self.saved_steps(), [])
+
+    def test_waking_it_without_a_decision_changes_nothing(self):
+        self.replies = [reply()]
+        self.start()
+        for status in ("draft", "pending_approval"):
+            self.order |= {"status": status}
+            self.resume()
+            self.assertEqual(self.next_step(), ("wait",))
+        self.assertEqual(self.order["version"], 1)
+        self.assertEqual(len(self.requests), 1)
+
+    def test_no_draft_without_a_source(self):
+        self.replies = [reply(covered=False, rationale="Not in the manual.")]
+        self.assertEqual(self.start(), "Not in the manual.")
+        self.replies = [reply(quote="an invented quote"), reply(quote="another invented one")]
+        self.assertEqual(self.start(), NOT_VERIFIED)
+        self.assertEqual((self.calls, self.saved_steps()), ([], []))
+
+    def test_a_revision_the_manual_does_not_cover_leaves_the_order(self):
+        self.replies = [reply(), reply(covered=False, rationale="Not in the manual.")]
+        self.start()
+        self.order |= {"status": "rejected", "rejection_reason": "Paint it"}
+        self.assertEqual(self.resume(), "Not in the manual.")
+        self.assertEqual((self.order["version"], self.next_step()), (1, ("wait",)))
+
+    def test_task_steps_are_tidied(self):
+        self.assertEqual(agent.tidy("1. Lock out power [1]. 2. Set the gap to 0.015 in. on 2. Then stop [2, 3].\n3. Check it."),
+                         "1. Lock out power.\n2. Set the gap to 0.015 in. on 2. Then stop.\n3. Check it.")
+
+    def test_the_next_model_takes_over(self):
+        self.replies = [httpx2.ReadTimeout("slow"), reply()]
+        self.assertIsNone(self.start())
+        self.assertEqual([m["outcome"] for m in tracing.load()[-1]["models"]], ["failed: ReadTimeout", "drafted"])
+        self.replies = [httpx2.ReadTimeout("slow")] * 2
+        with self.assertRaisesRegex(AskError, "No Gemini model"):
+            agent.start(RUN[:-1] + "2", PUMP, "It vibrates", TOKEN)
+        self.assertEqual(list(self.saver.list({"configurable": {"thread_id": RUN[:-1] + "2"}})), [])
+
+    def test_a_run_whose_save_failed_can_go_on(self):
+        self.replies = [reply(), reply(task="2nd")]
+        self.tool_failure = AskError("The work-order tools are not available.")
+        with self.assertRaises(AskError):
+            self.start()
+        # NestJS had saved the draft, but the answer was lost. Later the order is rejected.
+        self.tool_failure = None
+        self.order = {"id": "7", "version": 3, "status": "rejected", "rejection_reason": "x", "task": "1st", "priority": "low"}
+        self.assertIsNone(self.resume())
+        self.assertEqual((self.order["task"], self.order["version"]), ("2nd", 4))
+
+    def test_an_unknown_run_is_explained(self):
+        with self.assertRaisesRegex(AskError, "no longer has this draft"):
+            self.resume()
+
+    def test_routes(self):
+        http = TestClient(server.app)
+        body = {"run": RUN, "equipment": PUMP.model_dump(), "problem": "It vibrates"}
+        self.replies = [reply()]
+        self.assertEqual(http.post("/api/drafts", json=body).status_code, 422)  # no token
+        response = http.post("/api/drafts", json=body, headers={"Authorization": TOKEN})
+        self.assertEqual((response.status_code, response.json()), (200, {"message": None}))
+        response = http.post(f"/api/drafts/{RUN[:-1]}9/resume", headers={"Authorization": TOKEN},
+                             json={"work_order_id": "7", "equipment": PUMP.model_dump()})
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("no longer has this draft", response.json()["detail"])
+
+
+class ToolTest(unittest.TestCase):
+    def test_tools_not_running(self):
+        with patch.object(agent, "MCP_URL", "http://127.0.0.1:9/mcp"), redirect_stderr(StringIO()), \
+                self.assertRaisesRegex(AskError, "tools are not available"):
+            agent.use_tool("get_work_order", {"work_order_id": "7"}, agent.Caller(TOKEN))
+
+
+if __name__ == "__main__":
+    unittest.main()

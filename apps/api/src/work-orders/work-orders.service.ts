@@ -1,27 +1,30 @@
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import pg from 'pg';
 import type { Role, TokenPayload } from '../auth/auth.guard.js';
+import { AgentService, type Equipment } from './agent.service.js';
 import { quoted } from './citations.js';
 import type { CitationDto, CreateWorkOrderDto, EditWorkOrderDto } from './work-orders.controller.js';
 
 type Status = 'draft' | 'pending_approval' | 'approved' | 'rejected';
 type Action = 'created' | 'edited' | 'submitted' | 'approved' | 'rejected';
 type User = { id: string; role: Role };
-type Locked = { id: string; created_by: string; status: Status; version: number };
+type Locked = { id: string; created_by: string; status: Status; version: number; agent_run: string | null };
 
 const COLUMNS = `
   w.id, w.version, w.status, w.task, w.priority, w.rationale, w.citations,
   json_build_object('tag', e.tag, 'type', e.type, 'location', e.location) AS equipment,
   creator.email AS "createdBy", w.created_at AS "createdAt", w.updated_at AS "updatedAt",
-  approver.email AS "approvedBy", w.approved_at AS "approvedAt"`;
+  approver.email AS "approvedBy", w.approved_at AS "approvedAt", w.agent_run IS NOT NULL AS "byAgent"`;
 const TABLES = `
   work_orders w
   JOIN equipment e ON e.id = w.equipment_id
@@ -36,7 +39,12 @@ const VISIBLE = `(w.created_by = $1 OR ($2 = 'supervisor' AND w.status <> 'draft
  */
 @Injectable()
 export class WorkOrdersService {
-  constructor(@Inject(pg.Pool) private readonly pool: pg.Pool) {}
+  private readonly logger = new Logger(WorkOrdersService.name);
+
+  constructor(
+    @Inject(pg.Pool) private readonly pool: pg.Pool,
+    private readonly agent: AgentService,
+  ) {}
 
   async equipment() {
     return (await this.pool.query('SELECT tag, type, location FROM equipment ORDER BY tag')).rows;
@@ -56,19 +64,56 @@ export class WorkOrdersService {
     return this.transaction(userId, (db, user) => this.read(db, user, id));
   }
 
-  create({ sub, agent }: TokenPayload, body: CreateWorkOrderDto) {
+  /** For an agent token, a repeated call returns the draft that its run already made. */
+  create({ sub, agent, run }: TokenPayload, body: CreateWorkOrderDto) {
     return this.transaction(sub, async (db, user) => {
-      if (user.role !== 'technician') throw new ForbiddenException();
-      const equipmentId = await this.equipmentId(db, body.equipment);
+      if (user.role !== 'technician' || (agent && !run)) throw new ForbiddenException();
+      const { id: equipmentId } = await this.equipmentByTag(db, body.equipment);
       const citations = await this.checkCitations(db, body.citations);
       const { rows } = await db.query<{ id: string }>(
-        `INSERT INTO work_orders (equipment_id, task, priority, rationale, citations, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-        [equipmentId, body.task.trim(), body.priority, body.rationale.trim(), JSON.stringify(citations), user.id],
+        `INSERT INTO work_orders (equipment_id, task, priority, rationale, citations, created_by, agent_run)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (agent_run) DO NOTHING RETURNING id`,
+        [equipmentId, body.task.trim(), body.priority, body.rationale.trim(), JSON.stringify(citations), user.id,
+          run ?? null],
       );
+      if (!rows.length) return this.readRun(db, user, run!);
       await this.record(db, user, rows[0].id, 'created', { agent });
       return this.read(db, user, rows[0].id);
     });
+  }
+
+  async draft(userId: string, tag: string, problem: string) {
+    const equipment = await this.transaction(userId, async (db, user) => {
+      if (user.role !== 'technician') throw new ForbiddenException();
+      return this.equipmentByTag(db, tag);
+    });
+    const run = randomUUID();
+    let message: string | null = null;
+    let failure: unknown;
+    try {
+      message = await this.agent.start(run, userId, equipment, problem);
+    } catch (error) {
+      failure = error;
+    }
+    // Look for the draft here instead of trusting the reply: it may be saved although the reply was lost.
+    const workOrder = await this.transaction(userId, (db, user) => this.readRun(db, user, run));
+    if (!workOrder && failure) throw failure;
+    return { workOrder, message: workOrder ? null : (message ?? 'The copilot made no draft. Try again.') };
+  }
+
+  async revise(userId: string, id: string, version: number) {
+    const { order, equipment } = await this.transaction(userId, async (db, user) => {
+      const order = await this.lock(db, user, id);
+      if (order.created_by !== user.id) {
+        throw new ForbiddenException('Only the technician who created this work order can revise it.');
+      }
+      if (order.status !== 'rejected') throw new ConflictException('Only a rejected work order can be revised.');
+      if (!order.agent_run) throw new ConflictException('The copilot did not draft this work order. Edit it yourself.');
+      this.checkVersion(order, version);
+      return { order, equipment: await this.equipmentOf(db, order.id) };
+    });
+    const message = await this.agent.resume(order.agent_run!, userId, equipment, order.id);
+    return { workOrder: await this.get(userId, order.id), message };
   }
 
   /**
@@ -89,7 +134,7 @@ export class WorkOrdersService {
         throw new ForbiddenException('Only the technician who created this work order can change it now.');
       }
       this.checkVersion(order, version);
-      const equipmentId = equipment ? await this.equipmentId(db, equipment) : null;
+      const equipmentId = equipment ? (await this.equipmentByTag(db, equipment)).id : null;
       const checked = citations ? JSON.stringify(await this.checkCitations(db, citations)) : null;
       await db.query(
         `UPDATE work_orders SET equipment_id = coalesce($2, equipment_id), task = coalesce($3, task),
@@ -118,8 +163,8 @@ export class WorkOrdersService {
     });
   }
 
-  decide(userId: string, id: string, version: number, decision: 'approved' | 'rejected', reason?: string) {
-    return this.transaction(userId, async (db, user) => {
+  async decide(userId: string, id: string, version: number, decision: 'approved' | 'rejected', reason?: string) {
+    const { order, equipment, result } = await this.transaction(userId, async (db, user) => {
       if (user.role !== 'supervisor') throw new ForbiddenException();
       const order = await this.lock(db, user, id);
       if (order.created_by === user.id) {
@@ -138,8 +183,16 @@ export class WorkOrdersService {
         await db.query("UPDATE work_orders SET status = 'rejected' WHERE id = $1", [order.id]);
       }
       await this.record(db, user, order.id, decision, { reason });
-      return this.read(db, user, order.id);
+      return { order, equipment: await this.equipmentOf(db, order.id), result: await this.read(db, user, order.id) };
     });
+    // The decision is saved and stands. After an approval the paused agent run may end; if it cannot
+    // be reached, nothing is lost. After a rejection it stays paused until the technician asks for a revision.
+    if (decision === 'approved' && order.agent_run) {
+      this.agent
+        .resume(order.agent_run, order.created_by, equipment, order.id)
+        .catch(() => this.logger.warn(`The agent run of work order ${order.id} is still open.`));
+    }
+    return result;
   }
 
   /** Runs the work in one transaction, with the user's current role held until it ends. */
@@ -165,7 +218,7 @@ export class WorkOrdersService {
   /** Locks the order until the transaction ends, so two decisions cannot both succeed. */
   private async lock(db: pg.PoolClient, user: User, id: string): Promise<Locked> {
     const { rows } = await db.query<Locked>(
-      `SELECT w.id, w.created_by, w.status, w.version FROM work_orders w
+      `SELECT w.id, w.created_by, w.status, w.version, w.agent_run FROM work_orders w
        WHERE ${VISIBLE} AND w.id = $3 FOR UPDATE`,
       [user.id, user.role, validId(id)],
     );
@@ -196,6 +249,15 @@ export class WorkOrdersService {
     return rows[0];
   }
 
+  /** The draft of an agent run, or null. */
+  private async readRun(db: pg.PoolClient, user: User, run: string) {
+    const { rows } = await db.query<{ id: string }>(
+      'SELECT id FROM work_orders WHERE agent_run = $1 AND created_by = $2',
+      [run, user.id],
+    );
+    return rows.length ? this.read(db, user, rows[0].id) : null;
+  }
+
   private async record(
     db: pg.PoolClient,
     user: User,
@@ -213,10 +275,18 @@ export class WorkOrdersService {
     );
   }
 
-  private async equipmentId(db: pg.PoolClient, tag: string): Promise<string> {
-    const { rows } = await db.query<{ id: string }>('SELECT id FROM equipment WHERE tag = $1', [tag]);
+  private async equipmentByTag(db: pg.PoolClient, tag: string): Promise<Equipment & { id: string }> {
+    const { rows } = await db.query('SELECT id, tag, type FROM equipment WHERE tag = $1', [tag]);
     if (!rows.length) throw new BadRequestException('Unknown equipment.');
-    return rows[0].id;
+    return rows[0];
+  }
+
+  private async equipmentOf(db: pg.PoolClient, workOrderId: string): Promise<Equipment> {
+    const { rows } = await db.query(
+      'SELECT e.tag, e.type FROM equipment e JOIN work_orders w ON w.equipment_id = e.id WHERE w.id = $1',
+      [workOrderId],
+    );
+    return rows[0];
   }
 
   /** Numbers the citations, and refuses any whose quote is not on that page of the manual. */

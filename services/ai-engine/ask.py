@@ -1,6 +1,7 @@
 import re
 import sys
 import time
+from contextlib import contextmanager
 
 import httpx2
 import psycopg
@@ -174,10 +175,9 @@ def stream_reply(model: str, messages: list, attempt: dict):
 
 def generate(question: str, rows, trace: Trace):
     """Yield (event, data) pairs: see ask_stream()."""
-    context = "\n\n".join(f"[file: {name}, page: {page}]\n{text}" for name, page, text in rows)
     messages = [
         {"role": "system", "content": SYSTEM},
-        {"role": "user", "content": f"Manual excerpts:\n{context}\n\nQuestion: {question}"},
+        {"role": "user", "content": f"Manual excerpts:\n{as_context(rows)}\n\nQuestion: {question}"},
     ]
     dropped, replied, shown = 0, False, False
     for model in CHAT_MODELS:
@@ -232,23 +232,28 @@ def generate(question: str, rows, trace: Trace):
                      "dropped_citations": dropped}
 
 
-def answer_steps(question: str, trace: Trace):
-    """Search, then generate. Turns known failures into an AskError."""
+def retrieve(question: str, trace: Trace) -> list:
+    """The passages, tables and warnings to answer from."""
+    rows = search(question, trace=trace)
+    if not rows:
+        raise AskError("The chunks table is empty. Run ingest.py first.")
+    with trace.step("extracts"):
+        tables, warnings = search_extracts(question, "table", 3), search_extracts(question, "warning", 2)
+    trace.data["passages"] = [{"kind": kind, "file": name, "page": page}
+                              for kind, found in (("text", rows), ("table", tables), ("warning", warnings))
+                              for name, page, _ in found]
+    return rows + tables + warnings
+
+
+def as_context(rows) -> str:
+    return "\n\n".join(f"[file: {name}, page: {page}]\n{text}" for name, page, text in rows)
+
+
+@contextmanager
+def known_failures():
+    """Turns known failures into an AskError."""
     try:
-        rows = search(question, trace=trace)
-        if not rows:
-            raise AskError("The chunks table is empty. Run ingest.py first.")
-        with trace.step("extracts"):
-            tables, warnings = search_extracts(question, "table", 3), search_extracts(question, "warning", 2)
-        trace.data["passages"] = [{"kind": kind, "file": name, "page": page}
-                                  for kind, found in (("text", rows), ("table", tables), ("warning", warnings))
-                                  for name, page, _ in found]
-        rows = rows + tables + warnings
-        for event, data in generate(question, rows, trace):
-            if event == "result":
-                data["retrieved"] = [{"file": f, "page": p}
-                                     for f, p in dict.fromkeys((name, page) for name, page, _ in rows)]
-            yield event, data
+        yield
     except (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn, psycopg.errors.UndefinedFunction):
         raise AskError("The database tables are not up to date. In apps/api, run: npm run db:migrate")
     except psycopg.OperationalError:
@@ -258,6 +263,17 @@ def answer_steps(question: str, trace: Trace):
     except APIError as e:
         print(f"Gemini request failed: {e}", file=sys.stderr)
         raise AskError("The Gemini request failed. See the terminal for details.")
+
+
+def answer_steps(question: str, trace: Trace):
+    """Search, then generate."""
+    with known_failures():
+        rows = retrieve(question, trace)
+        for event, data in generate(question, rows, trace):
+            if event == "result":
+                data["retrieved"] = [{"file": f, "page": p}
+                                     for f, p in dict.fromkeys((name, page) for name, page, _ in rows)]
+            yield event, data
 
 
 def ask_stream(question: str, source: str = "chat"):

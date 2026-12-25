@@ -34,7 +34,7 @@ flowchart TD
 | Tracing | Works: one local record per question, read with `tracing.py` | None for phase 3 |
 | Approvals | Works in the API and the database: draft, submit, approve or reject, with history | Screens (4d) |
 | MCP server | Works: create a draft, revise one, read one | None for phase 4b |
-| Agent | Not started | 4c |
+| Agent | Works through the API: drafts from the manual, pauses, revises after a rejection, ends after approval | Button and screens (4d) |
 | Deployment | Database container only | Containers for every service |
 
 ## The right way to build it
@@ -123,8 +123,8 @@ Steps, each on its own branch:
 |---|---|---|
 | 4a | Migration `007`, work-order routes in NestJS, approval tests | Done 25 December 2026 |
 | 4b | MCP server in `services/mcp-server`: create a draft, revise a draft, read a work order. No submit or approve tool. It calls NestJS with a short-lived token that works only on those three actions | Done 25 December 2026 |
-| 4c | LangGraph agent: search, draft, check quotes, save through MCP, pause for the decision. State kept in Postgres. Give the AI service a database login without access to users and work orders. Small draft eval set | Next |
-| 4d | Work-order list and review screens, and a working "Draft work order" button | |
+| 4c | LangGraph agent: search, draft, check quotes, save through MCP, pause for the decision. State kept in Postgres. Give the AI service a database login without access to users and work orders. Small draft eval set | Done 25 December 2026 |
+| 4d | Work-order list and review screens, and a working "Draft work order" button. A draft can take over 30 seconds when Gemini is busy: raise the proxy time limit in `next.config.ts` | Next |
 | 4e | Full browser test as technician and supervisor | |
 
 Work-order states, enforced by NestJS. Database triggers repeat the approval rules and the allowed state changes, but not who may edit or the quote check:
