@@ -1,16 +1,19 @@
 """Offline tests for citation checking. Run: python -m unittest"""
 import asyncio
+import tempfile
 import threading
 import time
 import unittest
 from contextlib import redirect_stderr
 from io import StringIO
+from pathlib import Path
 from unittest.mock import patch
 
 import httpx2
 
 import ask
 import server
+import tracing
 from ask import Citation, Reply, verify
 
 ROWS = [("m.pdf", 5, "Always disconnect\n and lock out power – first."), ("m.pdf", 6, "Check the bearings.")]
@@ -56,10 +59,17 @@ class VerifyTest(unittest.TestCase):
 class StreamTest(unittest.TestCase):
     """Fake models: a string is sent as text, a Reply ends the reply, an exception is raised."""
 
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        traces = patch.object(tracing, "TRACE_DIR", Path(folder.name))
+        traces.start()
+        self.addCleanup(traces.stop)
+
     def events(self, *models):
         replies = iter(models)
 
-        def fake(model, messages):
+        def fake(model, messages, attempt):
             for step in next(replies):
                 if isinstance(step, Exception):
                     raise step
@@ -67,7 +77,7 @@ class StreamTest(unittest.TestCase):
                     return step
                 yield step
 
-        with patch.object(ask, "stream_reply", fake), patch.object(ask, "search", lambda q: ROWS), \
+        with patch.object(ask, "stream_reply", fake), patch.object(ask, "search", lambda q, **_: ROWS), \
                 patch.object(ask, "search_extracts", lambda *args: []), \
                 patch.object(ask, "CHAT_MODELS", ["m"] * len(models)), redirect_stderr(StringIO()):
             return "".join(server.answer_events("q"))
@@ -107,6 +117,47 @@ class StreamTest(unittest.TestCase):
         text = self.events([KeyError("secret detail")])
         self.assertEqual(self.names(text), ["error"])
         self.assertNotIn("secret detail", text)
+
+    def test_trace_shows_each_model_and_its_raw_reply(self):
+        self.events(["Lo", httpx2.ReadTimeout("slow")], ["Lock out [1].", self.bad], ["Lock out [1].", self.good])
+        [trace] = tracing.load()
+        self.assertEqual((trace["question"], trace["source"], trace["outcome"]), ("q", "chat", "answered"))
+        self.assertEqual([m["outcome"] for m in trace["models"]],
+                         ["failed: ReadTimeout", "no verifiable citation", "answered"])
+        self.assertEqual(trace["models"][1]["reply"]["citations"][0]["quote"], "this quote is made up")
+        self.assertTrue(all(m["first_text_ms"] is not None for m in trace["models"]))
+        self.assertEqual(trace["dropped_citations"], 1)
+        self.assertEqual(trace["passages"][0], {"kind": "text", "file": "m.pdf", "page": 5})
+        self.assertIn("answered", tracing.summary(trace))
+
+    def test_trace_outcomes(self):
+        refusal = Reply(covered=False, answer="Not in the manuals.", citations=[])
+        for steps, outcome in (([refusal], "not covered"), ([self.bad], "not verified"),
+                               ([httpx2.ConnectError("down")], "error"), ([KeyError("secret detail")], "error")):
+            self.events(steps)
+            trace = tracing.load()[-1]
+            self.assertEqual(trace["outcome"], outcome)
+            self.assertNotIn("secret detail", str(trace))
+            tracing.summary(trace)
+
+    def test_trace_is_saved_when_the_caller_leaves(self):
+        def slow(model, messages, attempt):
+            yield "Lo"
+            yield "ck"
+
+        with patch.object(ask, "stream_reply", slow), patch.object(ask, "search", lambda q, **_: ROWS), \
+                patch.object(ask, "search_extracts", lambda *args: []):
+            events = ask.ask_stream("q")
+            next(events)
+            events.close()
+        [trace] = tracing.load()
+        self.assertEqual((trace["outcome"], trace["models"][0]["outcome"]), ("stopped", "stopped"))
+        self.assertIn("ms", trace["models"][0])
+
+    def test_answer_survives_a_trace_that_cannot_be_saved(self):
+        with patch.object(Path, "mkdir", side_effect=OSError("disk full")):
+            text = self.events(["Lock out [1].", self.good])
+        self.assertEqual(self.names(text), ["delta", "result"])
 
     def test_generator_is_closed_when_the_caller_leaves(self):
         closed = threading.Event()

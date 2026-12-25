@@ -1,6 +1,6 @@
 # Build roadmap
 
-Source: Fieldops Copilot project guide v1.0 and the Figma document. Last updated 24 December 2026.
+Source: Fieldops Copilot project guide v1.0 and the Figma document. Last updated 25 December 2026.
 
 ## Where we are
 
@@ -9,15 +9,15 @@ flowchart TD
     P0["Setup: repo, database, Gemini key<br/>DONE"] --> P1A["Phase 1a: ingest one PDF, cited answer, basic page<br/>DONE"]
     P1A --> P1B["Phase 1b: checked citations and first eval set<br/>DONE"]
     P1B --> P2["Phase 2: NestJS login and roles, streaming chat, Next.js screens<br/>DONE"]
-    P2 --> P3["Phase 3, weeks 7-10: tables, hybrid search, reranking, 30-question evals, tracing<br/>YOU ARE HERE"]
-    P3 --> P4["Phase 4, weeks 11-15: agent, MCP work-order tool, approval screen"]
+    P2 --> P3["Phase 3, weeks 7-10: tables, hybrid search, reranking, 30-question evals, tracing<br/>DONE"]
+    P3 --> P4["Phase 4, weeks 11-15: agent, MCP work-order tool, approval screen<br/>YOU ARE HERE"]
     P4 --> P5["Phase 5, weeks 16-18: full Docker Compose, basic Kubernetes"]
     P5 --> P6["Phase 6, weeks 19-23: private cloud deployment, SSO"]
     P6 --> P7["Phase 7, weeks 24-26: diagrams, demo video, case study"]
     classDef done fill:#d3efdf,stroke:#1d7a4a,color:#0f3d26
     classDef now fill:#ffe3b0,stroke:#b86e00,color:#4a2c00,stroke-width:3px
-    class P0,P1A,P1B,P2 done
-    class P3 now
+    class P0,P1A,P1B,P2,P3 done
+    class P4 now
 ```
 
 ## Plan compared with the code
@@ -31,6 +31,7 @@ flowchart TD
 | Next.js screens | Login and chat | Work orders, documents |
 | Streaming | Works: `POST /chat` relays SSE from the AI service | None for phase 2 |
 | Hybrid search, reranking | Vector and keyword search combined, plus tables and boxed warnings by keyword. A reranker was tested and not needed | Test a reranker again when there are more manuals |
+| Tracing | Works: one local record per question, read with `tracing.py` | None for phase 3 |
 | Agent, MCP, approvals | Not started | All |
 | Deployment | Database container only | Containers for every service |
 
@@ -96,7 +97,7 @@ Done when: I can sign in as a technician and get a streamed, cited answer in the
 tested at desktop and tablet width. Update the roadmap and log.
 ```
 
-### Prompt 5: better retrieval ((a) to (d) done, (e) next)
+### Prompt 5: better retrieval (done 25 December 2026)
 
 ```text
 Phase 3. Improve search one change at a time: (a) grow the evals to 30 questions, (b) add Postgres keyword
