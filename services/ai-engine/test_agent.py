@@ -41,6 +41,7 @@ class AgentTest(unittest.TestCase):
                                     (agent, "DRAFT_MODELS", ["a", "b"]), (agent, "use_tool", self.tool),
                                     (agent, "retrieve", self.retrieve),
                                     (agent, "search_extracts", lambda *_: [("m.pdf", 9, "Isolate the pump first.")]),
+                                    (agent, "continued", lambda _: [("m.pdf", 6, "3. Screw the plug back.")]),
                                     (agent, "_graph", agent.build(self.saver))):
             self.enterContext(patch.object(target, name, value))
 
@@ -122,6 +123,28 @@ class AgentTest(unittest.TestCase):
             self.assertEqual(self.next_step(), ("wait",))
         self.assertEqual(self.order["version"], 1)
         self.assertEqual(len(self.requests), 1)
+
+    def test_the_next_page_of_a_procedure_is_included(self):
+        self.replies = [reply()]
+        self.start()
+        self.assertIn("[file: m.pdf, page: 6]\n3. Screw the plug back.", self.requests[0])
+
+    def test_refuses_to_restore_power_during_a_repair(self):
+        unsafe = "1. Lock out.\n2. Unlock power to the driver and jog it.\n3. Check the bearings."
+        self.replies = [reply(task=unsafe), reply()]
+        self.assertIsNone(agent.start(RUN, PUMP, "It started vibrating", TOKEN))
+        self.assertNotIn("Unlock", self.order["task"])  # the second model's draft was used
+        self.replies = [reply(task=unsafe), reply(task=unsafe)]
+        self.assertEqual(agent.start("another-run", PUMP, "It vibrates", TOKEN), NOT_VERIFIED)
+
+    def test_may_restore_power_to_check_the_rotation(self):
+        self.replies = [reply(task="1. Unlock power to the driver.\n2. Jog the driver.\n3. Lock out power.")]
+        with patch.object(agent, "continued", lambda _: [("m.pdf", 26, "1. Unlock power. 2. Jog the driver.")]):
+            self.assertIsNone(agent.start(RUN, PUMP, "Check the direction of rotation", TOKEN))
+            self.assertIn("page: 26", self.requests[0])
+            self.replies = [reply()]
+            agent.start("another-run", PUMP, "Lock out the power and check the bearings", TOKEN)
+            self.assertNotIn("page: 26", self.requests[1])  # a repair never sees the first-start check
 
     def test_no_draft_without_a_source(self):
         self.replies = [reply(covered=False, rationale="Not in the manual.")]

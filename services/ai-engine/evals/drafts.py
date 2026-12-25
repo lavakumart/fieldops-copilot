@@ -17,9 +17,10 @@ REJECTED = {"task": "1. Check the coupling alignment.", "priority": "low",
 CASES = [
     ("vibration", PUMP, "The pump is vibrating.", None, {29, 47, 48, 49, 50}, r"(?s)lock.*(align|bearing|bolt)"),
     ("bearing-hot", PUMP, "A bearing runs at 200 °F.", None, {29}, r"(?s)lock.*bearing"),
-    ("oil-change", PUMP, "The bearing oil is due for its first change.", None, {31}, r"(?s)lock.*(refill|fill)"),
+    ("oil-change", PUMP, "The bearing oil is due for its first change.", None, {31, 44, 45}, r"(?s)lock.*plug.*plug.*back.*fill"),
     ("revision", PUMP, "The pump is vibrating.", REJECTED, {29, 47, 48, 49, 50}, r"(?s)lock.*bearing"),
     ("wrong-equipment", COMPRESSOR, "The compressor is vibrating.", None, None, ""),
+    ("only-a-question", PUMP, "What is part number 3-402-0?", None, None, ""),
     ("not-in-manual", PUMP, "Repaint the pump in the company colours.", None, None, ""),
 ]
 

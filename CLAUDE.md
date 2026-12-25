@@ -3,11 +3,11 @@
 Cited answers from equipment manuals, plus work orders that a supervisor approves. Portfolio demo.
 
 - Plan, status and prompts: `docs/ROADMAP.md`. History and decisions: `docs/PROJECT_LOG.md`. Read only the section you need.
-- Current phase: 4 (see the roadmap).
+- Current phase: 5 (see the roadmap).
 - Layout: `services/ai-engine` (Python, FastAPI), `apps/api` (NestJS: login, roles, chat relay, SQL migrations), `apps/web` (Next.js: login, chat, work-order list and review), `services/mcp-server` (Python: work-order tools for the agent, calls NestJS), `infra/compose` (Postgres + pgvector, host port 5433).
 - Python: `services/ai-engine/.venv/Scripts/python.exe`. Run: `-m uvicorn server:app --port 8000` from `services/ai-engine`.
 - Checks, from `services/ai-engine`: `-m unittest` (offline), `evals/run.py` (2-3 minutes, uses Gemini; `--retry` reruns only questions that ended in an error), `evals/run.py --search` (search ranking only, seconds). Run both after changing search, prompts or models.
-- Drafting agent: `services/ai-engine/agent.py` (LangGraph; the flow is drawn at the top). NestJS starts it (`POST /work-orders/draft`) and wakes it again; it saves only through the MCP server. `evals/drafts.py [case ...]` scores drafts with 6 Gemini answers: run it after changing the agent's prompt or `DRAFT_MODELS`, and read the drafts.
+- Drafting agent: `services/ai-engine/agent.py` (LangGraph; the flow is drawn at the top). NestJS starts it (`POST /work-orders/draft`) and wakes it again; it saves only through the MCP server. `evals/drafts.py [case ...]` scores drafts with 7 Gemini answers: run it after changing the agent's prompt or `DRAFT_MODELS`, and read the drafts.
 - The AI service logs in to Postgres as `fieldops_ai`: manuals and schema `agent` only, no users or work orders.
 - Traces, from `services/ai-engine`: `tracing.py` lists the last 20 questions with times and outcome, `tracing.py <id>` shows one in full. Look there first when an answer is slow or wrong.
 - API, from `apps/api`: `npm run start:dev` (port 3000), `npm test` (needs the database container; uses its own test databases), `npm run typecheck`.

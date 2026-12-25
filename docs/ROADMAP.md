@@ -10,14 +10,14 @@ flowchart TD
     P1A --> P1B["Phase 1b: checked citations and first eval set<br/>DONE"]
     P1B --> P2["Phase 2: NestJS login and roles, streaming chat, Next.js screens<br/>DONE"]
     P2 --> P3["Phase 3, weeks 7-10: tables, hybrid search, reranking, 30-question evals, tracing<br/>DONE"]
-    P3 --> P4["Phase 4, weeks 11-15: agent, MCP work-order tool, approval screen<br/>YOU ARE HERE"]
-    P4 --> P5["Phase 5, weeks 16-18: full Docker Compose, basic Kubernetes"]
+    P3 --> P4["Phase 4, weeks 11-15: agent, MCP work-order tool, approval screen<br/>DONE"]
+    P4 --> P5["Phase 5, weeks 16-18: full Docker Compose, basic Kubernetes<br/>YOU ARE HERE"]
     P5 --> P6["Phase 6, weeks 19-23: private cloud deployment, SSO"]
     P6 --> P7["Phase 7, weeks 24-26: diagrams, demo video, case study"]
     classDef done fill:#d3efdf,stroke:#1d7a4a,color:#0f3d26
     classDef now fill:#ffe3b0,stroke:#b86e00,color:#4a2c00,stroke-width:3px
-    class P0,P1A,P1B,P2,P3 done
-    class P4 now
+    class P0,P1A,P1B,P2,P3,P4 done
+    class P5 now
 ```
 
 ## Plan compared with the code
@@ -108,7 +108,7 @@ Run the evals after each change and keep it only if the scores improve. Start wi
 and show a before/after table. Ask before adding a paid service or re-embedding.
 ```
 
-### Prompt 6: work orders and approval (plan agreed 25 December 2026)
+### Prompt 6: work orders and approval (done 25 December 2026)
 
 ```text
 Phase 4. First propose a short plan covering: work-order states and who may make each change
@@ -125,7 +125,7 @@ Steps, each on its own branch:
 | 4b | MCP server in `services/mcp-server`: create a draft, revise a draft, read a work order. No submit or approve tool. It calls NestJS with a short-lived token that works only on those three actions | Done 25 December 2026 |
 | 4c | LangGraph agent: search, draft, check quotes, save through MCP, pause for the decision. State kept in Postgres. Give the AI service a database login without access to users and work orders. Small draft eval set | Done 25 December 2026 |
 | 4d | Work-order list and review screens, and a working "Draft work order" button. A draft can take over 30 seconds when Gemini is busy: raise the proxy time limit in `next.config.ts` | Done 25 December 2026 |
-| 4e | Full browser test as technician and supervisor. The main path was already run in 4d; left: expired login, a busy Gemini, a problem the manual does not cover, a supervisor's own edits | Next |
+| 4e | Full browser test as technician and supervisor. The main path was already run in 4d; left: expired login, a busy Gemini, a problem the manual does not cover, a supervisor's own edits | Done 25 December 2026 |
 
 Work-order states, enforced by NestJS. Database triggers repeat the approval rules and the allowed state changes, but not who may edit or the quote check:
 
@@ -137,4 +137,41 @@ Work-order states, enforced by NestJS. Database triggers repeat the approval rul
 | Edit an order that waits for approval | Supervisor |
 | Approve (final), or reject with a reason | Supervisor, never on their own order |
 
-Write the prompts for phases 5 to 7 when phase 4 is done; the details will depend on what was built.
+### Prompt 7: containers and basic Kubernetes (phase 5)
+
+```text
+Phase 5. First propose a short plan in small steps, and wait for my OK before coding.
+1. One Dockerfile each for apps/api, apps/web, services/ai-engine and services/mcp-server: small,
+   not running as root, no .env copied in. Put all of them in infra/compose with the database.
+   Run the migrations before the API starts. Add health checks and start order.
+   Publish only the web app's port. FastAPI and the MCP server have no login of their own.
+   Secrets come from the environment. The AI service must log in as fieldops_ai, and the
+   passwords from the migrations and the seed script must not be used outside this computer.
+   Traces and the manual need a volume.
+2. Then basic Kubernetes manifests for a local cluster (check which one is installed): deployments,
+   services, probes, resource limits, secrets, and a job for the migrations.
+Test on a copy of the database: sign in, ask, draft, submit, approve, and restart the AI service
+while a work order waits.
+```
+
+### Prompt 8: private cloud and SSO (phase 6)
+
+```text
+Phase 6. First propose a short plan with the monthly cost, and ask me which cloud and which login
+provider to use. Create nothing that costs money, and no account, without my OK.
+Before the app leaves localhost, solve these known issues from docs/PROJECT_LOG.md: a limit on login
+attempts, an httpOnly cookie instead of sessionStorage, how long traces are kept, and new passwords.
+SSO: NestJS checks the provider's token and still reads the role from our database.
+Keep the app private: HTTPS, only the web app reachable, database not public, backups with a tested
+restore. Also decide whether real questions may go to Gemini's free tier; check its data terms.
+```
+
+### Prompt 9: diagrams, demo video and case study (phase 7)
+
+```text
+Phase 7. Write for a hiring manager with five minutes. First show me an outline.
+Make: an architecture diagram and an approval-flow diagram from the code as it is now, a script for
+a 3-minute demo (cited answer, question the manual does not cover, draft, reject, revise, approve),
+and a one-page case study with the decisions and real eval numbers from docs/PROJECT_LOG.md.
+Name the limits honestly. Before publishing, check that the pump manual may be shown.
+```

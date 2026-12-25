@@ -16,6 +16,10 @@ export function SignedIn({ children }: { children: (props: PageProps) => ReactNo
     clearSession();
     router.replace('/login');
   }, [router]);
+  const expire = useCallback(() => {
+    clearSession();
+    router.replace('/login?expired');
+  }, [router]);
 
   useEffect(() => {
     const saved = loadSession();
@@ -27,7 +31,7 @@ export function SignedIn({ children }: { children: (props: PageProps) => ReactNo
   return (
     <div className="shell">
       <Sidebar role={session.role} onSignOut={signOut} />
-      {children({ session, onExpired: signOut })}
+      {children({ session, onExpired: expire })}
     </div>
   );
 }
