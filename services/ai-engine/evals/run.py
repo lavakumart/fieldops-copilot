@@ -45,9 +45,9 @@ def score_search(questions: list):
             tables = [page for _, page, _ in search_extracts(q["question"], "table", 3)]
             table = next((f", table {i}" for i, page in enumerate(tables, 1) if page in q["pages"]), "")
             print(f'{q["id"]:<24} rank {rank or "not found"}{table}')
-    print(f"\n{'Right page in the':<18} top 1  top 3  top 5  top 10  mean reciprocal rank")
+    print(f"\n{'Right page in the':<18} top 1  top 3  top 5   top 8  mean reciprocal rank")
     for name, found in ranks.items():
-        tops = "".join(f"{sum(r is not None and r <= top for r in found):>4}/{len(found)}" for top in (1, 3, 5, 10))
+        tops = "".join(f"{sum(r is not None and r <= top for r in found):>4}/{len(found)}" for top in (1, 3, 5, 8))
         print(f"{name:<18}{tops}   {sum(1 / r for r in found if r) / len(found):.3f}")
 
 
