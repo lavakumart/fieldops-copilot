@@ -29,6 +29,11 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
    - Vector to hybrid, same citation check: page retrieved 23/26 to 25/26, page cited 22/26 to 25/26, expected fact 23/26 to 25/26, refusals 4/4 both.
    - Found on the way: a quote that skipped words with "..." was rejected, so a right answer was lost. It is now accepted if every piece is in the passage word for word and in order.
    - 17 API tests and 10 Python tests pass.
+10. **Phase 3c: tables and boxed warnings.** `extracts.py` reads 29 tables cell by cell and 38 boxed warnings (migrations `005` and `006`). The 3 best tables and 2 best warnings are sent along with the 10 passages. They are found by keyword, so nothing was re-embedded.
+   - 13 table questions, 3 tries each: 23/39 to 39/39 right. Before, it gave wrong values, such as dimension A = 26 instead of 13.50.
+   - "Can I run the pump with the coupling guard off?": 0/3 to 3/3.
+   - Full set, now 48 questions: page cited 43/43, expected fact 42/43, refusals 5/5, average 3.1 s. Run in two parts because the Gemini quota ran out. One right answer ("0 seal cages") was first marked wrong by the test pattern.
+   - 18 API tests and 15 Python tests pass.
 
 ## Decisions
 
@@ -50,10 +55,13 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 | 24 Dec 2026 | The token is kept in `sessionStorage` | Works with the existing Bearer login; ends when the tab closes. Consider an httpOnly cookie before leaving localhost |
 | 24 Dec 2026 | The product name is "FieldOps Copilot" | The live Figma file uses it; only the older Word document says "Maintenance Copilot" |
 | 24 Dec 2026 | Keyword search counts for half in the combined ranking | Full weight scored higher on the manual's own wording but lost pages when the question used other words |
+| 25 Dec 2026 | `pdfplumber` for tables, next to `pypdf` for text | Free and local; it reads merged cells and empty columns, which plain text loses |
+| 25 Dec 2026 | Tables and warnings are extra passages found by keyword only | No embedding cost, and they do not push normal passages out |
 
 ## Known issues
 
-- "Can I run the pump with the coupling guard off?" gets "the manual does not state" although p. 27 says never to. Neither search brings that passage into the top 10. Fix in the next search step (3c or 3d).
+- Similar part numbers can be mixed up: one answer about 3-904-9 used the row of 1-904-9 (1 of 5 tries on the final version). The cited row shows the number, so check it.
+- The page number of a table or warning is right, but a cited table row is shown with " | " between cells, and merged cells are repeated. It is not the printed layout.
 - Hybrid search ranks questions in other words a little lower (mean reciprocal rank 0.77 to 0.65). The right page is still in the 10 passages sent, 12/12. Reranking should recover this; do not send fewer passages before that.
 - One test answer listed "test flanges for leakage with flame or match" (manual p. 48) as a safety warning. The manual limits it to non-explosive liquids and areas. Use this as an eval case.
 - The manual has no dedicated vibration entry, so answers to that question are inferred from related faults.

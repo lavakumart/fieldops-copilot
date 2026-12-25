@@ -65,3 +65,12 @@ test('a typed part number matches the printed one, and new chunks get their word
   expect(await query(url, find, ['3-402-0'])).toEqual([{ page: 9 }]);
   expect(await query(url, find, ['3-402-9'])).toEqual([]);
 });
+
+test('a manual table is searchable and goes away with its document', async () => {
+  await query(url, `INSERT INTO documents (file_name, status) VALUES ('t.pdf', 'ready')`);
+  await query(url, `INSERT INTO manual_extracts (document_id, kind, page, content)
+    SELECT id, 'table', 3, '3–402–0* | Mechanical seal head | - | 2' FROM documents WHERE file_name = 't.pdf'`);
+  expect(await query(url, `SELECT page FROM manual_extracts WHERE words @@ '3x402x0'::tsquery`)).toEqual([{ page: 3 }]);
+  await query(url, `DELETE FROM documents WHERE file_name = 't.pdf'`);
+  expect(await query(url, 'SELECT id FROM manual_extracts')).toEqual([]);
+});
