@@ -71,6 +71,9 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 19. **Phase 5b: Dockerfiles.** One each for the API, web app, AI service and MCP server (306, 321, 455 and 239 MB). They run as user 1000, and the AI service can write only to `traces`. The API image also runs `scripts/setup.ts`.
    - No value from the local `.env` files is in any image or its build history, and no manual, trace, test or `.env` file.
    - Started together on a temporary copy of the database, with a fake Gemini key: login and work orders through the web app, the MCP tools under the name `mcp-server`, and a trace on a volume. A Gemini error reached the caller as a message. A real answer and draft follow in 5c.
+20. **Phase 5c: the whole app with one Compose command.** `infra/compose/app.yml` starts the database, a setup job, API, MCP server, AI service and web app in that order, in about 20 seconds once the images exist. `make-env.mjs` makes the passwords, `copy-dev-data.mjs` copies the development database.
+   - Full test on a copy of the database, through the web port: sign in, cited answer (2 s), draft (3 s), submit, restart the AI service while the order waits, a technician refused, a supervisor approves. The agent's saved state was gone afterwards.
+   - The web container reaches only the API. The AI service cannot read users or work orders. An empty database, a second start, a public password and a missing development database were also tried.
 
 ## Decisions
 
@@ -109,9 +112,12 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 | 25 Dec 2026 | The containers get their own Compose file and database volume | The development database keeps port 5433 and its data, and the app publishes only the web port |
 | 25 Dec 2026 | The MCP server lists the names it may be called by, instead of dropping the check | The check stops a web page from reaching it under another name |
 | 27 Dec 2026 | Each `.dockerignore` leaves out everything and lists what to include | A new secret or data file then stays out of the image by default |
+| 27 Dec 2026 | The setup job runs at every start | New migrations and changed passwords then need no extra step |
+| 27 Dec 2026 | The web app is on its own network with the API | It cannot reach the services that have no login |
 
 ## Known issues
 
+- In containers the API still logs in to the database as `postgres`, as in development, which can switch the approval triggers off. Give it its own role before the app leaves this computer.
 - Building the web image needs internet: Next.js downloads the Inter font from Google. The first builds failed when the connection dropped; build again if that happens.
 - The API address is fixed when the web image is built (`http://api:3000`). For another name, build with `--build-arg API_URL=...`.
 - An expired login loses unsaved edits on a work order.
