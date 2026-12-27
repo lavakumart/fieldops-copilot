@@ -1,6 +1,6 @@
 # Build roadmap
 
-Source: Fieldops Copilot project guide v1.0 and the Figma document. Last updated 25 December 2026.
+Source: Fieldops Copilot project guide v1.0 and the Figma document. Last updated 27 December 2026.
 
 ## Where we are
 
@@ -159,8 +159,8 @@ Steps, each on its own branch:
 | Step | What | Status |
 |---|---|---|
 | 5a | Container-ready services: listen address, allowed host names, health checks, and a setup script that takes every password from the environment | Done 25 December 2026 |
-| 5b | Four small Dockerfiles, not running as root, without `.env`, manuals or traces in the images | Next |
-| 5c | `infra/compose/app.yml`: every service with its own database volume, only the web port published. The development database keeps its own file and port 5433. Full test on a copy of the database | |
+| 5b | Four small Dockerfiles, not running as root, without `.env`, manuals or traces in the images | Done 27 December 2026 |
+| 5c | `infra/compose/app.yml`: every service with its own database volume, only the web port published. The development database keeps its own file and port 5433. Full test on a copy of the database | Next |
 | 5d | Kubernetes manifests in `infra/k8s`, for the cluster in Docker Desktop (turn it on first: none is installed) | |
 | 5e | Full test on the cluster, all tests again, documents | |
 

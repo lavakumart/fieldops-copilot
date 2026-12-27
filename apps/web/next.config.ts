@@ -1,6 +1,7 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
+  output: 'standalone', // for the Dockerfile: a small server with only the packages it needs
   // The browser calls /api/* here and Next.js passes it to NestJS, so no CORS setup is needed.
   rewrites: async () => [
     { source: '/api/:path*', destination: `${process.env.API_URL || 'http://127.0.0.1:3000'}/:path*` },

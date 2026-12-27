@@ -40,6 +40,17 @@ Start the database (step 1 above) if it is not running. Then use one terminal fo
 
 Open http://localhost:3001 and sign in with a login from `apps/api/scripts/seed.ts`.
 
+## Container images
+
+Each service has a Dockerfile. Building needs internet. From the project root:
+
+```powershell
+docker build -t fieldops-api apps/api
+docker build -t fieldops-web apps/web
+docker build -t fieldops-ai-engine services/ai-engine
+docker build -t fieldops-mcp-server services/mcp-server
+```
+
 ## Settings for containers
 
 The Compose setup for the whole app is not ready yet (phase 5c). These settings are in place for it:

@@ -1,0 +1,8 @@
+# Everything is left out unless listed, so a new .env or data file cannot end up in the image.
+*
+!package.json
+!package-lock.json
+!next.config.ts
+!tsconfig.json
+!src
+**/.env*
