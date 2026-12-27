@@ -77,6 +77,8 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 21. **Phase 5d: Kubernetes manifests.** `infra/k8s` has one file per service and a migration job. `start.mjs` applies them in order on the cluster in Docker Desktop (kubeadm, 1.34) with the passwords from `infra/compose/.env`: about 20 seconds.
    - Run in a test namespace on a copy of the database: login through the web app, the MCP tools, the AI service refused on users and work orders, a removed database pod, a second start with traces and manual kept, and a public password refused before any service starts.
    - Pods run as normal users and pass the "restricted" security check. They use 25 to 115 MB each. No Gemini calls; the full test follows in 5e.
+22. **Phase 5e: final checks. Phase 5 is complete.** Full test on the local cluster, on a copy of the database: sign in, cited answer (2 s), draft (3 s), submit, replace the AI service's pod while the order waits, a technician refused, a supervisor approves, saved agent state gone. All tests pass: 40 API, 34 AI-service, 10 MCP, 5 web.
+   - Reading the draft found a fault that the checks do not catch: see the mechanical seal in the known issues. The chat and draft evals were not run, because prompts, search and models did not change in this phase.
 
 ## Decisions
 
@@ -122,6 +124,8 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 
 ## Known issues
 
+- For "The mechanical seal leaks while the pump runs" the agent drafted steps for replacing packing (from PDF page 33 on), a different kind of seal. The mechanical-seal section (page 32) was among its passages. Every quote was real, so the quote check passed. Add this as a draft eval case, then fix it.
+- The manual itself says "200–4000 hours" for the longer oil-change period (page 31), and answers repeat it.
 - On the cluster every pod can reach every other one, including the AI service and MCP server. Compose separates them. Add network policies in phase 6, on a cluster that enforces them.
 - In containers the API still logs in to the database as `postgres`, as in development, which can switch the approval triggers off. Give it its own role before the app leaves this computer.
 - Building the web image needs internet: Next.js downloads the Inter font from Google. The first builds failed when the connection dropped; build again if that happens.

@@ -11,13 +11,13 @@ flowchart TD
     P1B --> P2["Phase 2: NestJS login and roles, streaming chat, Next.js screens<br/>DONE"]
     P2 --> P3["Phase 3, weeks 7-10: tables, hybrid search, reranking, 30-question evals, tracing<br/>DONE"]
     P3 --> P4["Phase 4, weeks 11-15: agent, MCP work-order tool, approval screen<br/>DONE"]
-    P4 --> P5["Phase 5, weeks 16-18: full Docker Compose, basic Kubernetes<br/>YOU ARE HERE"]
-    P5 --> P6["Phase 6, weeks 19-23: private cloud deployment, SSO"]
+    P4 --> P5["Phase 5, weeks 16-18: full Docker Compose, basic Kubernetes<br/>DONE"]
+    P5 --> P6["Phase 6, weeks 19-23: private cloud deployment, SSO<br/>YOU ARE HERE"]
     P6 --> P7["Phase 7, weeks 24-26: diagrams, demo video, case study"]
     classDef done fill:#d3efdf,stroke:#1d7a4a,color:#0f3d26
     classDef now fill:#ffe3b0,stroke:#b86e00,color:#4a2c00,stroke-width:3px
-    class P0,P1A,P1B,P2,P3,P4 done
-    class P5 now
+    class P0,P1A,P1B,P2,P3,P4,P5 done
+    class P6 now
 ```
 
 ## Plan compared with the code
@@ -35,7 +35,7 @@ flowchart TD
 | Approvals | Works in the API and the database: draft, submit, approve or reject, with history, on screen too | None for phase 4d |
 | MCP server | Works: create a draft, revise one, read one | None for phase 4b |
 | Agent | Works through the API: drafts from the manual, pauses, revises after a rejection, ends after approval. Started from the chat | None for phase 4d |
-| Deployment | The whole app starts with one command, in Compose or on the local cluster | Full test on the cluster |
+| Deployment | The whole app starts with one command, in Compose or on the local cluster | A private cloud, in phase 6 |
 
 ## The right way to build it
 
@@ -137,7 +137,7 @@ Work-order states, enforced by NestJS. Database triggers repeat the approval rul
 | Edit an order that waits for approval | Supervisor |
 | Approve (final), or reject with a reason | Supervisor, never on their own order |
 
-### Prompt 7: containers and basic Kubernetes (phase 5)
+### Prompt 7: containers and basic Kubernetes (done 27 December 2026)
 
 ```text
 Phase 5. First propose a short plan in small steps, and wait for my OK before coding.
@@ -162,7 +162,7 @@ Steps, each on its own branch:
 | 5b | Four small Dockerfiles, not running as root, without `.env`, manuals or traces in the images | Done 27 December 2026 |
 | 5c | `infra/compose/app.yml`: every service with its own database volume, only the web port published. The development database keeps its own file and port 5433. Full test on a copy of the database | Done 27 December 2026 |
 | 5d | Kubernetes manifests in `infra/k8s`, for the cluster in Docker Desktop (turned on for this step) | Done 27 December 2026 |
-| 5e | Full test on the cluster, all tests again, documents | Next |
+| 5e | Full test on the cluster, all tests again, documents | Done 27 December 2026 |
 
 ### Prompt 8: private cloud and SSO (phase 6)
 
