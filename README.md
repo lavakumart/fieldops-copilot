@@ -58,6 +58,21 @@ Open http://localhost:8080. The passwords for `technician@fieldops.example` and 
 - `DB_PASSWORD` counts only when the database is first made. After changing another password, start the app again.
 - Building the images needs internet.
 
+## Run on Kubernetes
+
+This uses the cluster in Docker Desktop: turn it on under Settings > Kubernetes, with the type kubeadm. From the project root:
+
+1. `node infra/compose/make-env.mjs`, if `infra/compose/.env` does not exist yet, and add your Gemini key to it.
+2. Build the images: `docker compose -f infra/compose/app.yml build`
+3. Start the app: `node infra/k8s/start.mjs`. The first time, add `--copy-dev-data` to copy the development database.
+4. Open a way in, and leave it running: `kubectl --context docker-desktop -n fieldops port-forward service/web 8081:3001`
+
+Open http://localhost:8081. The logins are the same as for Compose, but the database is a separate one.
+
+- After building new images or changing `.env`, run step 3 again.
+- Load a manual, instead of copying the development database: `kubectl --context docker-desktop -n fieldops cp data/pump-manual.pdf <ai-engine pod>:/manuals/`, then `kubectl --context docker-desktop -n fieldops exec deploy/ai-engine -- python ingest.py /manuals/pump-manual.pdf`. `kubectl --context docker-desktop -n fieldops get pods` shows the pod's name.
+- Remove everything, including the database: `kubectl --context docker-desktop delete namespace fieldops`
+
 ## Test
 
 - `apps/api`: `npm test` (the database must be running; tests use their own databases)

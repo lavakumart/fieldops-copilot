@@ -1,0 +1,69 @@
+# No login of its own: keep this service inside the cluster.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-engine
+spec:
+  selector: { app: ai-engine }
+  ports: [{ port: 8000 }]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: traces
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 200Mi } }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: manuals
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 200Mi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-engine
+spec:
+  strategy: { type: Recreate } # one pod at a time writes the traces
+  selector: { matchLabels: { app: ai-engine } }
+  template:
+    metadata: { labels: { app: ai-engine } }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: { runAsNonRoot: true, fsGroup: 1000, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: ai-engine
+          image: fieldops-ai-engine
+          imagePullPolicy: Never
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } }
+          env:
+            - name: AI_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: app-secrets, key: AI_DB_PASSWORD } }
+            # This login reaches the manuals and the agent's own state, not users or work orders.
+            - { name: DATABASE_URL, value: "postgresql://fieldops_ai:$(AI_DB_PASSWORD)@db:5432/fieldops" }
+            - name: GOOGLE_GEMINI_API_KEY
+              valueFrom: { secretKeyRef: { name: app-secrets, key: GOOGLE_GEMINI_API_KEY } }
+            - { name: MCP_URL, value: "http://mcp-server:8001/mcp" }
+          ports: [{ containerPort: 8000 }]
+          # Ready needs the database. Alive does not: a restart would not bring the database back.
+          readinessProbe:
+            httpGet: { path: /api/health, port: 8000 }
+            periodSeconds: 5
+            timeoutSeconds: 4
+          livenessProbe:
+            tcpSocket: { port: 8000 }
+            initialDelaySeconds: 30
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: "2", memory: 768Mi }
+          volumeMounts:
+            - { name: traces, mountPath: /app/traces }
+            - { name: manuals, mountPath: /manuals }
+      volumes:
+        - { name: traces, persistentVolumeClaim: { claimName: traces } }
+        - { name: manuals, persistentVolumeClaim: { claimName: manuals } }
