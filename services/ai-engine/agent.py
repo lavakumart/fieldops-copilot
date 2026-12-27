@@ -83,6 +83,9 @@ POWER_ON = re.compile(r"\bunlock|\bjog", re.I)
 # "It started vibrating" is not about starting the pump, so the word alone is not enough.
 ABOUT_STARTING = re.compile(r"\bunlock|\bjog|rotat|commission|\bstart-?up|\bfirst start", re.I)
 
+# Two kinds of shaft seal. The model used the steps for one on the other, also when the prompt forbade it.
+SEALS = {"mechanical seal": re.compile(r"\bmechanical\s+seal", re.I), "packing": re.compile(r"\bpack(?:ing|ed)\b", re.I)}
+
 
 class Equipment(BaseModel):
     tag: str
@@ -117,6 +120,16 @@ def continued(rows) -> list:
         return conn.execute(CONTINUED, {"files": [r[0] for r in rows], "pages": [r[1] for r in rows]}).fetchall()
 
 
+def one_seal(problem: str, rows) -> tuple[str | None, list]:
+    """The kind of shaft seal the problem names, and the passages without those about only the other kind.
+    None and all passages if it names both or neither."""
+    named = [seal for seal, pattern in SEALS.items() if pattern.search(problem)]
+    if len(named) != 1:
+        return None, rows
+    this, other = SEALS[named[0]], next(pattern for seal, pattern in SEALS.items() if seal != named[0])
+    return named[0], [row for row in rows if this.search(row[2]) or not other.search(row[2])]
+
+
 def write_draft(equipment: Equipment, problem: str, rejected: dict | None = None) -> tuple[dict | None, str | None]:
     """A checked draft, or None and the reason. Raises AskError if no model is available."""
     trace = Trace(problem, "draft")
@@ -128,7 +141,11 @@ def write_draft(equipment: Equipment, problem: str, rejected: dict | None = None
             may_power_on = bool(ABOUT_STARTING.search(f"{problem} {reason or ''}"))
             if not may_power_on:  # "lock out the power" also finds the first-start check
                 rows = [row for row in rows if not POWER_ON.search(row[2])]
+            seal, rows = one_seal(f"{problem} {reason or ''}", rows)
             request = f"Manual excerpts:\n{as_context(rows)}\n\nEquipment: {equipment.tag}, {equipment.type}\nProblem: {problem}"
+            if seal == "mechanical seal":  # without this, drafts stopped at "replace worn parts"
+                request += ("\nThe job is on the mechanical seal: name it in the steps for it, and include the steps "
+                            "that fit the new parts, when the excerpts give them.")
             if rejected:
                 request += (f"\n\nRejected draft:\n{rejected['task']}\nPriority: {rejected['priority']}\n"
                             f"Reason for the rejection: {reason}")

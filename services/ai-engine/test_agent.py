@@ -146,6 +146,22 @@ class AgentTest(unittest.TestCase):
             agent.start("another-run", PUMP, "Lock out the power and check the bearings", TOKEN)
             self.assertNotIn("page: 26", self.requests[1])  # a repair never sees the first-start check
 
+    def test_steps_for_the_other_kind_of_shaft_seal_are_left_out(self):
+        seal, packing, both = (("m.pdf", 7, text) for text in (
+            "Keep the mechanical\nseal clean.", "Remove the old packing.", "Parts: packing, mechanical seal."))
+        rows = [*ROWS, seal, packing, both]
+        for problem, name, dropped in (("The mechanical seal leaks.", "mechanical seal", packing),
+                                       ("The packed stuffing box leaks.", "packing", seal),
+                                       ("The shaft seal leaks.", None, None),
+                                       ("Replace the packing with a mechanical seal.", None, None)):
+            with self.subTest(problem):
+                self.assertEqual(agent.one_seal(problem, rows), (name, [row for row in rows if row != dropped]))
+        self.replies = [reply()]
+        with patch.object(agent, "retrieve", lambda *_: rows):
+            agent.write_draft(PUMP, "The mechanical seal leaks.")
+        self.assertIn(seal[2], self.requests[0])
+        self.assertNotIn(packing[2], self.requests[0])
+
     def test_no_draft_without_a_source(self):
         self.replies = [reply(covered=False, rationale="Not in the manual.")]
         self.assertEqual(self.start(), "Not in the manual.")
