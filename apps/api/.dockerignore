@@ -1,0 +1,11 @@
+# Everything is left out unless listed, so a new .env or data file cannot end up in the image.
+*
+!package.json
+!package-lock.json
+!nest-cli.json
+!tsconfig.json
+!tsconfig.build.json
+!migrations
+!scripts
+!src
+**/.env*
