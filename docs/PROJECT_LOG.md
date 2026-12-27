@@ -79,6 +79,10 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
    - Pods run as normal users and pass the "restricted" security check. They use 25 to 115 MB each. No Gemini calls; the full test follows in 5e.
 22. **Phase 5e: final checks. Phase 5 is complete.** Full test on the local cluster, on a copy of the database: sign in, cited answer (2 s), draft (3 s), submit, replace the AI service's pod while the order waits, a technician refused, a supervisor approves, saved agent state gone. All tests pass: 40 API, 34 AI-service, 10 MCP, 5 web.
    - Reading the draft found a fault that the checks do not catch: see the mechanical seal in the known issues. The chat and draft evals were not run, because prompts, search and models did not change in this phase.
+23. **Fix: steps for the wrong kind of shaft seal.** Drafts for a leaking mechanical seal no longer replace packing.
+   - Cause: the search finds passages about both kinds, and the drafting model sometimes used the wrong ones (1 of 5 drafts). Forbidding it in the prompt did not work: 2 of 6 were still wrong.
+   - Now `one_seal()` in `agent.py` leaves out passages about only the other kind when the problem names one. For a mechanical seal the request also asks for steps that name it and fit the new parts; without that, drafts stopped at "replace worn parts". A problem that names both kinds or neither, such as "the shaft seal leaks", is not filtered.
+   - Two new draft cases, `mechanical-seal` and `packing`. All 13 seal drafts with the final request were right. The requests for the other eight cases, `packing` included, are exactly the same as before.
 
 ## Decisions
 
@@ -124,14 +128,15 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 
 ## Known issues
 
-- For "The mechanical seal leaks while the pump runs" the agent drafted steps for replacing packing (from PDF page 33 on), a different kind of seal. The mechanical-seal section (page 32) was among its passages. Every quote was real, so the quote check passed. Add this as a draft eval case, then fix it.
+- Nothing in the code checks that a draft has the lockout step; only the prompt asks for it. While testing the seal fix, 1 of 11 packing drafts left it out (with a wording that was then dropped).
+- Drafts for a mechanical seal go from isolating the pump to fitting the new seal, without steps to take the old one out: the manual describes disassembly only for pumps with packing (page 35). The technician has to add them.
 - The manual itself says "200–4000 hours" for the longer oil-change period (page 31), and answers repeat it.
 - On the cluster every pod can reach every other one, including the AI service and MCP server. Compose separates them. Add network policies in phase 6, on a cluster that enforces them.
 - In containers the API still logs in to the database as `postgres`, as in development, which can switch the approval triggers off. Give it its own role before the app leaves this computer.
 - Building the web image needs internet: Next.js downloads the Inter font from Google. The first builds failed when the connection dropped; build again if that happens.
 - The API address is fixed when the web image is built (`http://api:3000`). For another name, build with `--build-arg API_URL=...`.
 - An expired login loses unsaved edits on a work order.
-- After a rejection, the revised draft may cover a point only loosely, for example "check the bearings" by vibration readings alone.
+- After a rejection, the revised draft may cover a point only loosely, for example "check the bearings" by vibration readings alone. The draft case `revision` failed this way in 3 of 4 runs on 27 Dec 2026.
 - Leaving the chat for another screen clears the conversation.
 - The chat always drafts for P-101. The equipment can be changed on the draft, but the agent wrote it for the pump.
 - The list does not update by itself: open it again to see new work orders.

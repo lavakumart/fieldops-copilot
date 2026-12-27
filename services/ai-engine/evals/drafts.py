@@ -19,10 +19,14 @@ CASES = [
     ("bearing-hot", PUMP, "A bearing runs at 200 °F.", None, {29}, r"(?s)lock.*bearing"),
     ("oil-change", PUMP, "The bearing oil is due for its first change.", None, {31, 44, 45}, r"(?s)lock.*plug.*plug.*back.*fill"),
     ("revision", PUMP, "The pump is vibrating.", REJECTED, {29, 47, 48, 49, 50}, r"(?s)lock.*bearing"),
+    ("mechanical-seal", PUMP, "The mechanical seal leaks while the pump runs.", None, {32, 37, 38}, r"(?s)lock.*seal"),
+    ("packing", PUMP, "The packed stuffing box leaks too much while the pump runs.", None, {33, 42}, r"(?s)lock.*packing"),
     ("wrong-equipment", COMPRESSOR, "The compressor is vibrating.", None, None, ""),
     ("only-a-question", PUMP, "What is part number 3-402-0?", None, None, ""),
     ("not-in-manual", PUMP, "Repaint the pump in the company colours.", None, None, ""),
 ]
+# case: what its task must not mention, because it belongs to the other kind of shaft seal
+FORBIDDEN = {"mechanical-seal": r"packing|seal cage", "packing": r"mechanical seal"}
 
 
 def main():
@@ -39,7 +43,8 @@ def main():
         if pages is None:
             ok = draft is None
         else:
-            ok = bool(draft and not re.search(r"unlock|jog", draft["task"], re.I) and re.search(pattern, draft["task"], re.I) and pages & {c["page"] for c in draft["citations"]})
+            forbidden = "|".join(filter(None, [r"unlock|jog", FORBIDDEN.get(name)]))
+            ok = bool(draft and not re.search(forbidden, draft["task"], re.I) and re.search(pattern, draft["task"], re.I) and pages & {c["page"] for c in draft["citations"]})
         right += ok
         print(f"\n{name}: {'right' if ok else 'WRONG'}, {time.perf_counter() - start:.1f} s")
         if draft:
