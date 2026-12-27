@@ -35,7 +35,7 @@ flowchart TD
 | Approvals | Works in the API and the database: draft, submit, approve or reject, with history, on screen too | None for phase 4d |
 | MCP server | Works: create a draft, revise one, read one | None for phase 4b |
 | Agent | Works through the API: drafts from the manual, pauses, revises after a rejection, ends after approval. Started from the chat | None for phase 4d |
-| Deployment | The whole app starts with one Compose command | Kubernetes manifests |
+| Deployment | The whole app starts with one command, in Compose or on the local cluster | Full test on the cluster |
 
 ## The right way to build it
 
@@ -161,8 +161,8 @@ Steps, each on its own branch:
 | 5a | Container-ready services: listen address, allowed host names, health checks, and a setup script that takes every password from the environment | Done 25 December 2026 |
 | 5b | Four small Dockerfiles, not running as root, without `.env`, manuals or traces in the images | Done 27 December 2026 |
 | 5c | `infra/compose/app.yml`: every service with its own database volume, only the web port published. The development database keeps its own file and port 5433. Full test on a copy of the database | Done 27 December 2026 |
-| 5d | Kubernetes manifests in `infra/k8s`, for the cluster in Docker Desktop (turn it on first: none is installed) | Next |
-| 5e | Full test on the cluster, all tests again, documents | |
+| 5d | Kubernetes manifests in `infra/k8s`, for the cluster in Docker Desktop (turned on for this step) | Done 27 December 2026 |
+| 5e | Full test on the cluster, all tests again, documents | Next |
 
 ### Prompt 8: private cloud and SSO (phase 6)
 

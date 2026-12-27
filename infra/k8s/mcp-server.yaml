@@ -1,0 +1,41 @@
+# No login of its own: keep this service inside the cluster.
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-server
+spec:
+  selector: { app: mcp-server }
+  ports: [{ port: 8001 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-server
+spec:
+  selector: { matchLabels: { app: mcp-server } }
+  template:
+    metadata: { labels: { app: mcp-server } }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: mcp-server
+          image: fieldops-mcp-server
+          imagePullPolicy: Never
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } }
+          env:
+            - { name: API_URL, value: "http://api:3000" }
+            - { name: MCP_ALLOWED_HOSTS, value: mcp-server }
+          ports: [{ containerPort: 8001 }]
+          readinessProbe:
+            httpGet: { path: /health, port: 8001 }
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: /health, port: 8001 }
+            initialDelaySeconds: 20
+            timeoutSeconds: 3
+          resources:
+            requests: { cpu: 50m, memory: 96Mi }
+            limits: { cpu: "1", memory: 256Mi }
