@@ -40,24 +40,23 @@ Start the database (step 1 above) if it is not running. Then use one terminal fo
 
 Open http://localhost:3001 and sign in with a login from `apps/api/scripts/seed.ts`.
 
-## Container images
+## Run everything in containers
 
-Each service has a Dockerfile. Building needs internet. From the project root:
+This needs only Docker and Node, not the setup above. From the project root, the first time:
 
-```powershell
-docker build -t fieldops-api apps/api
-docker build -t fieldops-web apps/web
-docker build -t fieldops-ai-engine services/ai-engine
-docker build -t fieldops-mcp-server services/mcp-server
-```
+1. `node infra/compose/make-env.mjs` makes `infra/compose/.env` with random passwords. Add your Gemini key to it.
+2. If you have a development database with a manual in it, copy it: `node infra/compose/copy-dev-data.mjs`. It copies users and work orders too, and only works before the first start.
+3. Start the app: `docker compose -f infra/compose/app.yml up -d --build`
+4. Without step 2, put the manual in `data` and load it: `docker compose -f infra/compose/app.yml exec ai-engine python ingest.py /manuals/pump-manual.pdf`
 
-## Settings for containers
+Open http://localhost:8080. The passwords for `technician@fieldops.example` and `supervisor@fieldops.example` are in `infra/compose/.env`.
 
-The Compose setup for the whole app is not ready yet (phase 5c). These settings are in place for it:
-
-- `HOST`: the address the API listens on. The default, `127.0.0.1`, accepts only this computer.
-- `MCP_ALLOWED_HOSTS`: extra names, separated by commas, that callers may use for the MCP server.
-- `npm run db:setup` in `apps/api`: runs the migrations and sets all passwords from `AI_DB_PASSWORD`, `TECHNICIAN_PASSWORD` and `SUPERVISOR_PASSWORD`. For local development, use `db:migrate` and `db:seed` instead.
+- Later starts: only step 3. Without `--build` it uses the images you already have.
+- Stop: `docker compose -f infra/compose/app.yml down`. Adding `-v` also deletes the app's database and traces.
+- Traces: `docker compose -f infra/compose/app.yml exec ai-engine python tracing.py`
+- Only the web port is published. The AI service and the MCP server have no login, so do not publish theirs.
+- `DB_PASSWORD` counts only when the database is first made. After changing another password, start the app again.
+- Building the images needs internet.
 
 ## Test
 
