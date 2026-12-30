@@ -1,5 +1,5 @@
 # The whole app in containers. The development database stays in docker-compose.yml.
-# Start, from the project root (README.md has the first-time steps):
+# Start, from the project root (docs/SETUP.md has the first-time steps):
 #   docker compose -f infra/compose/app.yml up -d --build
 name: fieldops-app
 

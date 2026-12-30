@@ -87,6 +87,10 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
    - `lockout_fault()` in `agent.py` finds work on the equipment before the lockout step, or no lockout at all. The model may correct such a draft once, then the next model tries; otherwise there is no draft and the technician is told why. Only a task of nothing but readings needs no lockout.
    - Replayed on 140 saved drafts: it flagged 12, all of them really unsafe, for example removing a plug or replacing packing first. In the draft evals every draft had the lockout first; `revision` still skipped the bearing check (a known issue).
    - After 5 wrong passwords an email waits 15 minutes, also with the right password. Unknown emails are treated the same. 42 API and 37 AI-service tests pass.
+25. **Phase 7: README, demo script, case study and license.** The README now starts with what the app does, a screenshot, two diagrams and results. The setup steps moved to `docs/SETUP.md`.
+   - Full chat evals: page retrieved 43/43, page cited 42/43, expected fact 42/43, refusals 5/5, average 4.1 s. One question was repeated because Gemini was unavailable. The miss is `capscrew-torque`: the right page was found, but the quote was not word for word, so the app said it could not verify an answer.
+   - Draft evals: 7/9, with `bearing-hot` and `oil-change` repeated because Gemini was unavailable. `revision` skipped the bearing check again, and `bearing-hot` stopped after the temperature check and the lockout.
+   - The demo was run in a browser on a separate copy of the app: cited answer, question not covered, draft, submit, reject, revise, approve. Gemini was unavailable for three of the drafts and revisions; trying again worked. The video is not recorded yet.
 
 ## Decisions
 
@@ -131,6 +135,8 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 | 27 Dec 2026 | On the cluster the web app is reached with `kubectl port-forward` | Nothing is published, and only this computer can connect |
 | 30 Dec 2026 | Free components only, no cloud deployment, no SSO | It is a portfolio project: the public repository is what people see |
 | 30 Dec 2026 | The sign-in limit counts per email, not per address | Every request reaches the API through the web app, so all addresses look the same |
+| 30 Dec 2026 | MIT license for the code | Short and well known; the manual is not covered by it |
+| 30 Dec 2026 | No manual pages, figures or tables in the screenshot or video, only the short quotes the app shows, with credit | Xylem's website terms allow copies for non-commercial use, but not public display |
 
 ## Known issues
 
@@ -143,6 +149,7 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 - The API address is fixed when the web image is built (`http://api:3000`). For another name, build with `--build-arg API_URL=...`.
 - An expired login loses unsaved edits on a work order.
 - After a rejection, the revised draft may cover a point only loosely, for example "check the bearings" by vibration readings alone. The draft case `revision` failed this way in 3 of 4 runs on 27 Dec 2026.
+- A draft for a hot bearing can stop after the temperature check and the lockout, without the work on the bearing. The draft case `bearing-hot` failed this way on 30 Dec 2026.
 - Leaving the chat for another screen clears the conversation.
 - The chat always drafts for P-101. The equipment can be changed on the draft, but the agent wrote it for the pump.
 - The list does not update by itself: open it again to see new work orders.

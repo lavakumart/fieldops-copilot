@@ -3,7 +3,7 @@
 Cited answers from equipment manuals, plus work orders that a supervisor approves. Portfolio demo.
 
 - Plan, status and prompts: `docs/ROADMAP.md`. History and decisions: `docs/PROJECT_LOG.md`. Read only the section you need.
-- Phases 1 to 6 are done. Next: 7 (see the roadmap). It is a portfolio project in a public GitHub repository: use only free components, and do not deploy it.
+- Phases 1 to 7 are done, except recording the demo video (script: `docs/DEMO.md`). Setup steps: `docs/SETUP.md`. It is a portfolio project in a public GitHub repository: use only free components, and do not deploy it.
 - Layout: `services/ai-engine` (Python, FastAPI), `apps/api` (NestJS: login, roles, chat relay, SQL migrations), `apps/web` (Next.js: login, chat, work-order list and review), `services/mcp-server` (Python: work-order tools for the agent, calls NestJS), `infra/compose` (`docker-compose.yml`: Postgres + pgvector for development, host port 5433; `app.yml`: everything), `infra/k8s` (the same on a local Kubernetes cluster).
 - Python: `services/ai-engine/.venv/Scripts/python.exe`. Run: `-m uvicorn server:app --port 8000` from `services/ai-engine`.
 - Checks, from `services/ai-engine`: `-m unittest` (offline), `evals/run.py` (2-3 minutes, uses Gemini; `--retry` reruns only questions that ended in an error), `evals/run.py --search` (search ranking only, seconds). Run both after changing search, prompts or models.

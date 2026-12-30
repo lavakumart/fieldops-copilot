@@ -13,7 +13,7 @@ flowchart TD
     P3 --> P4["Phase 4, weeks 11-15: agent, MCP work-order tool, approval screen<br/>DONE"]
     P4 --> P5["Phase 5, weeks 16-18: full Docker Compose, basic Kubernetes<br/>DONE"]
     P5 --> P6["Phase 6: safety checks for drafts and sign-in<br/>DONE"]
-    P6 --> P7["Phase 7: README, diagrams, demo video, case study<br/>YOU ARE HERE"]
+    P6 --> P7["Phase 7: README, diagrams, demo script, case study<br/>DONE, video still to record"]
     classDef done fill:#d3efdf,stroke:#1d7a4a,color:#0f3d26
     classDef now fill:#ffe3b0,stroke:#b86e00,color:#4a2c00,stroke-width:3px
     class P0,P1A,P1B,P2,P3,P4,P5,P6 done
@@ -178,7 +178,10 @@ Optional, later: SSO with Keycloak, which is free and runs in the local cluster.
 read the role from our database. If the app is ever put online, first solve the points in `docs/PROJECT_LOG.md`: an
 httpOnly cookie, HTTPS, a database role for the API, network policies, how long traces are kept, tested backups.
 
-### Prompt 8: README, diagrams, demo video and case study (phase 7)
+### Prompt 8: README, diagrams, demo video and case study (phase 7, done 30 December 2026 except the recording)
+
+The results are `README.md`, `docs/SETUP.md`, `docs/DEMO.md`, `docs/CASE_STUDY.md` and `LICENSE` (MIT). Left: record the
+video with the script, and link it from the README.
 
 ```text
 Phase 7. The repository is public on GitHub, for my profile. Write for a hiring manager with five minutes,
