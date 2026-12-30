@@ -83,6 +83,20 @@ POWER_ON = re.compile(r"\bunlock|\bjog", re.I)
 # "It started vibrating" is not about starting the pump, so the word alone is not enough.
 ABOUT_STARTING = re.compile(r"\bunlock|\bjog|rotat|commission|\bstart-?up|\bfirst start", re.I)
 
+# A draft must lock out the power before the first step that works on the equipment.
+LOCKOUT = re.compile(r"\block(?:ed|ing)?[\s-]*out\b", re.I)
+HANDS_ON = re.compile(
+    r"\b(?:re|un|dis)?(?:adjust|align|assembl|mantl|bolt|connect|install|plac|fill|pack(?!ing\b)|tighten|seat(?:ed|ing)?\b)"
+    r"|\b(?:shim|remov|loosen|drain|flush|clean|lubricate|regrease|repair|correct|open|close|turn|touch|unscrew|pull|push|fit|add|top up)"
+    r"|\bchange the\b", re.I)
+READING = re.compile(r"(?:with the pump running, |while the pump (?:is running|runs|operates), )?"
+                     r"(?:take|record|note|compare|measure|monitor|listen|observe|read|check|report)\b", re.I)
+# "Isolate the pump before you open it" and "do not open it" do not open anything.
+NOT_DONE = re.compile(r"(?<=[^.\s] )before you [^.]*|\b(?:do not|never) [^.]*", re.I)
+
+NO_LOCKOUT = ("The copilot's draft worked on the equipment without locking out the power first, so it was not kept. "
+              "Try again, or describe the problem in other words.")
+
 # Two kinds of shaft seal. The model used the steps for one on the other, also when the prompt forbade it.
 SEALS = {"mechanical seal": re.compile(r"\bmechanical\s+seal", re.I), "packing": re.compile(r"\bpack(?:ing|ed)\b", re.I)}
 
@@ -150,7 +164,8 @@ def write_draft(equipment: Equipment, problem: str, rejected: dict | None = None
                 request += (f"\n\nRejected draft:\n{rejected['task']}\nPriority: {rejected['priority']}\n"
                             f"Reason for the rejection: {reason}")
             draft, message = generate_draft(request, rows, trace, may_power_on)
-        trace.finish("drafted" if draft else "not verified" if message == NOT_VERIFIED else "not covered")
+        trace.finish("drafted" if draft else "not verified" if message == NOT_VERIFIED
+                     else "no lockout" if message == NO_LOCKOUT else "not covered")
         return draft, message
     except Exception as e:
         trace.finish("error", error=str(e) if isinstance(e, AskError) else type(e).__name__)
@@ -165,10 +180,23 @@ def tidy(task: str) -> str:
     return re.sub(r"(?<=[.:;)])\s+(?=\d{1,2}\. [A-Z])", "\n", task).strip()
 
 
+def lockout_fault(task: str) -> str | None:
+    """What is wrong with the lockout in this task, or None. Only a task of nothing but readings may go without it."""
+    steps = [re.sub(r"^\d+[.)]\s*", "", line.strip()) for line in task.splitlines() if line.strip()]
+    for number, step in enumerate(steps, 1):
+        if LOCKOUT.search(step):
+            return None
+        if HANDS_ON.search(NOT_DONE.sub("", step)):
+            return f"Step {number} works on the equipment before the power is locked out."
+    return None if all(READING.match(step) for step in steps) else "There is no lockout step."
+
+
 def generate_draft(request: str, rows, trace: Trace, may_power_on: bool = False) -> tuple[dict | None, str | None]:
     messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": request}]
-    replied = False
-    for model in DRAFT_MODELS:
+    replied, fault = False, None
+    models = list(DRAFT_MODELS)
+    while models:
+        model = models.pop(0)
         with trace.attempt(model) as attempt:
             try:
                 completion = client.with_options(timeout=30, max_retries=0).chat.completions.parse(
@@ -197,6 +225,16 @@ def generate_draft(request: str, rows, trace: Trace, may_power_on: bool = False)
             if POWER_ON.search(task) and not may_power_on:
                 attempt["outcome"] = "restores power during the work"
                 continue
+            if task and lockout_fault(task):
+                attempt["outcome"] = "no lockout first"
+                if not fault:  # one chance to correct it, before the next model starts again
+                    models.insert(0, model)
+                fault = lockout_fault(task)
+                messages = [*messages[:2], {"role": "assistant", "content": draft.model_dump_json()},
+                            {"role": "user", "content": f"Not safe: {fault} Give the whole draft again. Put the lockout "
+                             "step from the excerpts, with its citation, before every step that works on the equipment. "
+                             "Only readings on the running pump may come before it."}]
+                continue
             if kept and task and rationale.strip():
                 attempt["outcome"] = "drafted"
                 return {"task": task, "priority": draft.priority, "rationale": rationale.strip(),
@@ -204,7 +242,7 @@ def generate_draft(request: str, rows, trace: Trace, may_power_on: bool = False)
             attempt["outcome"] = "no verifiable citation"
     if not replied:
         raise AskError("No Gemini model is available right now. Try again in a minute.")
-    return None, NOT_VERIFIED
+    return None, NO_LOCKOUT if fault else NOT_VERIFIED
 
 
 def use_tool(name: str, arguments: dict, caller: Caller) -> dict[str, Any]:
