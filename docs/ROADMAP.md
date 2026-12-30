@@ -1,6 +1,6 @@
 # Build roadmap
 
-Source: Fieldops Copilot project guide v1.0 and the Figma document. Last updated 27 December 2026.
+Source: Fieldops Copilot project guide v1.0 and the Figma document. Last updated 30 December 2026.
 
 ## Where we are
 
@@ -12,12 +12,12 @@ flowchart TD
     P2 --> P3["Phase 3, weeks 7-10: tables, hybrid search, reranking, 30-question evals, tracing<br/>DONE"]
     P3 --> P4["Phase 4, weeks 11-15: agent, MCP work-order tool, approval screen<br/>DONE"]
     P4 --> P5["Phase 5, weeks 16-18: full Docker Compose, basic Kubernetes<br/>DONE"]
-    P5 --> P6["Phase 6, weeks 19-23: private cloud deployment, SSO<br/>YOU ARE HERE"]
-    P6 --> P7["Phase 7, weeks 24-26: diagrams, demo video, case study"]
+    P5 --> P6["Phase 6: safety checks for drafts and sign-in<br/>DONE"]
+    P6 --> P7["Phase 7: README, diagrams, demo video, case study<br/>YOU ARE HERE"]
     classDef done fill:#d3efdf,stroke:#1d7a4a,color:#0f3d26
     classDef now fill:#ffe3b0,stroke:#b86e00,color:#4a2c00,stroke-width:3px
-    class P0,P1A,P1B,P2,P3,P4,P5 done
-    class P6 now
+    class P0,P1A,P1B,P2,P3,P4,P5,P6 done
+    class P7 now
 ```
 
 ## Plan compared with the code
@@ -35,7 +35,7 @@ flowchart TD
 | Approvals | Works in the API and the database: draft, submit, approve or reject, with history, on screen too | None for phase 4d |
 | MCP server | Works: create a draft, revise one, read one | None for phase 4b |
 | Agent | Works through the API: drafts from the manual, pauses, revises after a rejection, ends after approval. Started from the chat | None for phase 4d |
-| Deployment | The whole app starts with one command, in Compose or on the local cluster | A private cloud, in phase 6 |
+| Deployment | The whole app starts with one command, in Compose or on the local cluster | None: it stays on this computer |
 
 ## The right way to build it
 
@@ -164,24 +164,30 @@ Steps, each on its own branch:
 | 5d | Kubernetes manifests in `infra/k8s`, for the cluster in Docker Desktop (turned on for this step) | Done 27 December 2026 |
 | 5e | Full test on the cluster, all tests again, documents | Done 27 December 2026 |
 
-### Prompt 8: private cloud and SSO (phase 6)
+### Phase 6: safety checks (done 30 December 2026)
+
+This is a portfolio project: the code is on GitHub and the app runs on one computer. It uses only free components.
+So the private cloud and SSO are dropped, and only what matters for the code stays:
+
+| Step | What | Status |
+|---|---|---|
+| 6a | The code refuses a draft that works on the equipment before the power is locked out | Done 30 December 2026 |
+| 6b | A limit on sign-in attempts | Done 30 December 2026 |
+
+Optional, later: SSO with Keycloak, which is free and runs in the local cluster. NestJS would check its token and still
+read the role from our database. If the app is ever put online, first solve the points in `docs/PROJECT_LOG.md`: an
+httpOnly cookie, HTTPS, a database role for the API, network policies, how long traces are kept, tested backups.
+
+### Prompt 8: README, diagrams, demo video and case study (phase 7)
 
 ```text
-Phase 6. First propose a short plan with the monthly cost, and ask me which cloud and which login
-provider to use. Create nothing that costs money, and no account, without my OK.
-Before the app leaves localhost, solve these known issues from docs/PROJECT_LOG.md: a limit on login
-attempts, an httpOnly cookie instead of sessionStorage, how long traces are kept, and new passwords.
-SSO: NestJS checks the provider's token and still reads the role from our database.
-Keep the app private: HTTPS, only the web app reachable, database not public, backups with a tested
-restore. Also decide whether real questions may go to Gemini's free tier; check its data terms.
-```
-
-### Prompt 9: diagrams, demo video and case study (phase 7)
-
-```text
-Phase 7. Write for a hiring manager with five minutes. First show me an outline.
-Make: an architecture diagram and an approval-flow diagram from the code as it is now, a script for
-a 3-minute demo (cited answer, question the manual does not cover, draft, reject, revise, approve),
-and a one-page case study with the decisions and real eval numbers from docs/PROJECT_LOG.md.
-Name the limits honestly. Before publishing, check that the pump manual may be shown.
+Phase 7. The repository is public on GitHub, for my profile. Write for a hiring manager with five minutes,
+who cannot try the app online. Use only free tools. First show me an outline, and wait for my OK.
+1. README: start with what the app does, one screenshot, an architecture diagram and an approval-flow
+   diagram drawn from the code as it is now, and real eval numbers from docs/PROJECT_LOG.md. Setup comes after that.
+2. A script for a 3-minute demo: cited answer, a question the manual does not cover, draft, reject, revise, approve.
+3. A one-page case study with the decisions. Name the limits honestly.
+4. A LICENSE file: ask me which one (MIT is common).
+The manual belongs to Xylem (Goulds): never commit it, and check its terms before a page of it appears
+in a screenshot or the video. Run the full evals once before quoting numbers: they use Gemini's free tier.
 ```

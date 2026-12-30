@@ -2,7 +2,7 @@ import { Controller, Get, type INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { migrate } from '../scripts/migrate.ts';
 import { seed, USERS } from '../scripts/seed.ts';
 import { AppModule } from '../src/app.module.js';
@@ -69,6 +69,32 @@ test('a wrong password and an unknown email get the same refusal', async () => {
   expect(wrong.body).toEqual(unknown.body);
   expect(wrong.body.accessToken).toBeUndefined();
 });
+
+test('after five wrong passwords even the right one has to wait, and a success starts the count again', async () => {
+  const { email, password } = supervisor;
+  const wrong = () => login({ email, password: 'wrong' }).then((response) => response.status);
+  for (let i = 0; i < 4; i++) expect(await wrong()).toBe(401);
+  await login({ email, password }).expect(200);
+  // At the same moment, and written differently: only five get as far as the password.
+  const statuses = await Promise.all([wrong(), wrong(), wrong(), wrong(), wrong(), wrong(), wrong()]);
+  expect(statuses.sort()).toEqual([401, 401, 401, 401, 401, 429, 429]);
+  const refused = await login({ email: email.toUpperCase(), password }).expect(429);
+  expect(refused.body.message).toBe('Too many sign-in attempts. Try again in 15 minutes.');
+  await login({ email: technician.email, password: technician.password }).expect(200); // others are not affected
+  const now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now + 15 * 60_000);
+  try {
+    await login({ email, password }).expect(200);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+test('an unknown email is limited in the same way', async () => {
+  const attempt = () => login({ email: 'guess@fieldops.example', password: 'wrong' });
+  for (let i = 0; i < 5; i++) await attempt().expect(401);
+  await attempt().expect(429);
+}, 15_000);
 
 test('a malformed login is rejected', async () => {
   await login({ email: technician.email }).expect(400);

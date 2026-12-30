@@ -83,6 +83,10 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
    - Cause: the search finds passages about both kinds, and the drafting model sometimes used the wrong ones (1 of 5 drafts). Forbidding it in the prompt did not work: 2 of 6 were still wrong.
    - Now `one_seal()` in `agent.py` leaves out passages about only the other kind when the problem names one. For a mechanical seal the request also asks for steps that name it and fit the new parts; without that, drafts stopped at "replace worn parts". A problem that names both kinds or neither, such as "the shaft seal leaks", is not filtered.
    - Two new draft cases, `mechanical-seal` and `packing`. All 13 seal drafts with the final request were right. The requests for the other eight cases, `packing` included, are exactly the same as before.
+24. **Phase 6: safety checks for drafts and sign-in.** Phase 6 is smaller than planned: see the decisions.
+   - `lockout_fault()` in `agent.py` finds work on the equipment before the lockout step, or no lockout at all. The model may correct such a draft once, then the next model tries; otherwise there is no draft and the technician is told why. Only a task of nothing but readings needs no lockout.
+   - Replayed on 140 saved drafts: it flagged 12, all of them really unsafe, for example removing a plug or replacing packing first. In the draft evals every draft had the lockout first; `revision` still skipped the bearing check (a known issue).
+   - After 5 wrong passwords an email waits 15 minutes, also with the right password. Unknown emails are treated the same. 42 API and 37 AI-service tests pass.
 
 ## Decisions
 
@@ -125,13 +129,15 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 | 27 Dec 2026 | The web app is on its own network with the API | It cannot reach the services that have no login |
 | 27 Dec 2026 | A small start script applies the manifests | Kubernetes has no start order: the migrations must finish before the API starts |
 | 27 Dec 2026 | On the cluster the web app is reached with `kubectl port-forward` | Nothing is published, and only this computer can connect |
+| 30 Dec 2026 | Free components only, no cloud deployment, no SSO | It is a portfolio project: the public repository is what people see |
+| 30 Dec 2026 | The sign-in limit counts per email, not per address | Every request reaches the API through the web app, so all addresses look the same |
 
 ## Known issues
 
-- Nothing in the code checks that a draft has the lockout step; only the prompt asks for it. While testing the seal fix, 1 of 11 packing drafts left it out (with a wording that was then dropped).
+- The lockout check knows a list of words for work on the equipment, such as remove, adjust and drain. A step in other words could still come before the lockout. A draft that is refused twice leaves the technician without one.
 - Drafts for a mechanical seal go from isolating the pump to fitting the new seal, without steps to take the old one out: the manual describes disassembly only for pumps with packing (page 35). The technician has to add them.
 - The manual itself says "200–4000 hours" for the longer oil-change period (page 31), and answers repeat it.
-- On the cluster every pod can reach every other one, including the AI service and MCP server. Compose separates them. Add network policies in phase 6, on a cluster that enforces them.
+- On the cluster every pod can reach every other one, including the AI service and MCP server. Compose separates them. Add network policies if the app is ever put online, on a cluster that enforces them.
 - In containers the API still logs in to the database as `postgres`, as in development, which can switch the approval triggers off. Give it its own role before the app leaves this computer.
 - Building the web image needs internet: Next.js downloads the Inter font from Google. The first builds failed when the connection dropped; build again if that happens.
 - The API address is fixed when the web image is built (`http://api:3000`). For another name, build with `--build-arg API_URL=...`.
@@ -159,7 +165,7 @@ A summary of our discussions, not a word-for-word transcript. Newest work goes a
 - Each question stands alone: the model does not see earlier questions in the chat.
 - The chat heading "Pump P-101" is fixed, as in the design. There is no equipment choice yet.
 - When Gemini is overloaded, an answer or an error can take over 20 seconds.
-- Login has no limit on repeated attempts. Add one before the app leaves localhost.
+- The limit on sign-in attempts is kept in memory: a restart clears it. Anyone who knows an email address can also lock it for 15 minutes.
 - A token lasts one hour and carries the role, so a role change takes effect at the next login.
 - An older `services/ai-engine/.env` may still log in as `postgres`, which can switch the approval triggers off. Use the login from `.env.example`.
 - The quote check exists twice, in `ask.py` and in `apps/api/src/work-orders/citations.ts`. Change both together.

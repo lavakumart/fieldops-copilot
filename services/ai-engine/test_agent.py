@@ -137,6 +137,30 @@ class AgentTest(unittest.TestCase):
         self.replies = [reply(task=unsafe), reply(task=unsafe)]
         self.assertEqual(agent.start("another-run", PUMP, "It vibrates", TOKEN), NOT_VERIFIED)
 
+    def test_the_lockout_must_come_before_work_on_the_equipment(self):
+        for task, fault in (
+                ("1. Take vibration readings while the pump runs.\n2. Lock out power.\n3. Adjust the coupling.", None),
+                ("1. Make sure that the pump is isolated before you open drain valves.\n2. Disconnect and lock out power.", None),
+                ("1. Check the bearing temperature with a thermometer. Do not touch the bearing.", None),
+                ("1. Check the packing and replace as service indicates.\n2. Lock out power.", "Step 1"),
+                ("1. Take vibration readings.\n2. Unbolt the piping.\n3. Lock out power.", "Step 2"),
+                ("1. Before you drain the oil, remove the vent.\n2. Lock out power.", "Step 1"),
+                ("1. Make sure that the parts are properly centered.", "no lockout step")):
+            with self.subTest(task):
+                found = agent.lockout_fault(task)
+                self.assertIn(fault, found) if fault else self.assertIsNone(found)
+
+    def test_a_draft_without_the_lockout_first_is_corrected_or_refused(self):
+        unsafe = reply(task="1. Remove the old packing.\n2. Lock out power.")
+        self.replies = [unsafe, reply()]
+        self.assertIsNone(self.start())
+        self.assertEqual(self.order["task"], "1. Lock out power.")
+        self.assertEqual([m["model"] for m in tracing.load()[-1]["models"]], ["a", "a"])  # the same model corrects it
+        self.replies = [unsafe, unsafe, unsafe]  # a, a again, then b
+        self.assertEqual(agent.start("another-run", PUMP, "It leaks", TOKEN), agent.NO_LOCKOUT)
+        self.assertEqual((self.calls, self.replies), (["create_draft"], []))
+        self.assertEqual(tracing.load()[-1]["outcome"], "no lockout")
+
     def test_may_restore_power_to_check_the_rotation(self):
         self.replies = [reply(task="1. Unlock power to the driver.\n2. Jog the driver.\n3. Lock out power.")]
         with patch.object(agent, "continued", lambda _: [("m.pdf", 26, "1. Unlock power. 2. Jog the driver.")]):
@@ -190,7 +214,7 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(list(self.saver.list({"configurable": {"thread_id": RUN[:-1] + "2"}})), [])
 
     def test_a_run_whose_save_failed_can_go_on(self):
-        self.replies = [reply(), reply(task="2nd")]
+        self.replies = [reply(), reply(task="1. Lock out, 2nd")]
         self.tool_failure = AskError("The work-order tools are not available.")
         with self.assertRaises(AskError):
             self.start()
@@ -198,7 +222,7 @@ class AgentTest(unittest.TestCase):
         self.tool_failure = None
         self.order = {"id": "7", "version": 3, "status": "rejected", "rejection_reason": "x", "task": "1st", "priority": "low"}
         self.assertIsNone(self.resume())
-        self.assertEqual((self.order["task"], self.order["version"]), ("2nd", 4))
+        self.assertEqual((self.order["task"], self.order["version"]), ("1. Lock out, 2nd", 4))
 
     def test_an_unknown_run_is_explained(self):
         with self.assertRaisesRegex(AskError, "no longer has this draft"):
